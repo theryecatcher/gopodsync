@@ -1,0 +1,208 @@
+// Package web assembles the HTTP handler: API, web pages, static files and middleware.
+package web
+
+import (
+	"embed"
+	"errors"
+	"log/slog"
+	"net"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+
+	"github.com/theryecatcher/gopodsync/internal/api"
+	"github.com/theryecatcher/gopodsync/internal/config"
+	"github.com/theryecatcher/gopodsync/internal/db"
+	"github.com/theryecatcher/gopodsync/internal/reqinfo"
+)
+
+//go:embed static
+var staticFS embed.FS
+
+// Server is the root HTTP handler.
+type Server struct {
+	cfg     *config.Config
+	db      *db.DB
+	log     *slog.Logger
+	api     *api.API
+	mux     *http.ServeMux
+	base    string
+	handler http.Handler
+}
+
+// New builds the handler tree.
+func New(cfg *config.Config, d *db.DB, log *slog.Logger) *Server {
+	s := &Server{cfg: cfg, db: d, log: log, api: api.New(cfg, d, log), mux: http.NewServeMux(), base: basePath(cfg.BaseURL)}
+	s.routes()
+
+	h := s.recoverPanics(http.HandlerFunc(s.root))
+	h = securityHeaders(h)
+	if cfg.TrustProxy {
+		h = realIP(h)
+	}
+	s.handler = s.logRequests(h)
+	return s
+}
+
+func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	s.handler.ServeHTTP(w, r)
+}
+
+func (s *Server) routes() {
+	static := noDirs(http.FileServerFS(staticFS))
+	s.mux.Handle("GET /static/", static)
+	for _, name := range []string{"icon.svg", "style.css", "player.js"} {
+		s.mux.Handle("GET /"+name, rewrite("/static/"+name, static))
+	}
+	s.mux.HandleFunc("GET /healthz", s.healthz)
+}
+
+// root strips the BASE_URL path, sends API paths to the API and the rest to the mux.
+func (s *Server) root(w http.ResponseWriter, r *http.Request) {
+	path := r.URL.Path
+	if base := s.base; base != "/" {
+		rest, ok := strings.CutPrefix(path, strings.TrimSuffix(base, "/"))
+		if !ok || (rest != "" && rest[0] != '/') {
+			http.NotFound(w, r)
+			return
+		}
+		path = rest
+		if path == "" {
+			path = "/"
+		}
+	}
+
+	r2 := r.Clone(r.Context())
+	r2.URL.Path = path
+	r2.URL.RawPath = ""
+	if api.Handles(strings.TrimPrefix(path, "/")) {
+		r2.URL.Path = strings.TrimPrefix(path, "/")
+		s.api.ServeHTTP(w, r2)
+		return
+	}
+	h, pattern := s.mux.Handler(r2)
+	if pattern != "" {
+		reqinfo.SetRoute(r, pattern)
+	}
+	h.ServeHTTP(w, r2)
+}
+
+func basePath(baseURL string) string {
+	u, err := url.Parse(baseURL)
+	if baseURL == "" || err != nil || u.Path == "" {
+		return "/"
+	}
+	return u.Path
+}
+
+func (s *Server) healthz(w http.ResponseWriter, r *http.Request) {
+	if err := s.db.Ping(r.Context()); err != nil {
+		s.log.ErrorContext(r.Context(), "healthcheck failed", "err", err)
+		api.WriteJSON(w, http.StatusServiceUnavailable, map[string]string{"status": "error"})
+		return
+	}
+	api.WriteJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+}
+
+func noDirs(h http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/") {
+			http.NotFound(w, r)
+			return
+		}
+		h.ServeHTTP(w, r)
+	})
+}
+
+func rewrite(path string, h http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r2 := r.Clone(r.Context())
+		r2.URL.Path = path
+		h.ServeHTTP(w, r2)
+	})
+}
+
+type statusWriter struct {
+	http.ResponseWriter
+	status int
+}
+
+func (w *statusWriter) WriteHeader(code int) {
+	if w.status == 0 {
+		w.status = code
+	}
+	w.ResponseWriter.WriteHeader(code)
+}
+
+func (w *statusWriter) Write(b []byte) (int, error) {
+	if w.status == 0 {
+		w.status = http.StatusOK
+	}
+	return w.ResponseWriter.Write(b)
+}
+
+func (w *statusWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+
+func (s *Server) logRequests(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		start := time.Now()
+		r, info := reqinfo.With(r)
+		sw := &statusWriter{ResponseWriter: w}
+		next.ServeHTTP(sw, r)
+		if sw.status == 0 {
+			sw.status = http.StatusOK
+		}
+		route := info.Route
+		if route == "" {
+			route = "{unmatched}"
+		}
+		attrs := []any{"method", r.Method, "route", route, "status", sw.status, "duration", time.Since(start)}
+		if info.User != "" {
+			attrs = append(attrs, "user", info.User)
+		}
+		s.log.InfoContext(r.Context(), "request", attrs...)
+	})
+}
+
+func (s *Server) recoverPanics(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		defer func() {
+			if v := recover(); v != nil {
+				if err, ok := v.(error); ok && errors.Is(err, http.ErrAbortHandler) {
+					panic(v)
+				}
+				s.log.ErrorContext(r.Context(), "panic", "path", r.URL.Path, "panic", v)
+				http.Error(w, "Internal server error", http.StatusInternalServerError)
+			}
+		}()
+		next.ServeHTTP(w, r)
+	})
+}
+
+func securityHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("X-Frame-Options", "DENY")
+		h.Set("Referrer-Policy", "same-origin")
+		next.ServeHTTP(w, r)
+	})
+}
+
+// realIP replaces RemoteAddr with the address reported by the trusted proxy.
+func realIP(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ip := r.Header.Get("X-Real-Ip")
+		if ip == "" {
+			if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
+				parts := strings.Split(xff, ",")
+				ip = strings.TrimSpace(parts[len(parts)-1])
+			}
+		}
+		if net.ParseIP(ip) != nil {
+			r.RemoteAddr = net.JoinHostPort(ip, "0")
+		}
+		next.ServeHTTP(w, r)
+	})
+}
