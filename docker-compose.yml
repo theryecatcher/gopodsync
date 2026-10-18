@@ -1,0 +1,17 @@
+services:
+  gopodsync:
+    image: ghcr.io/theryecatcher/gopodsync:latest
+    build: .
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    # The image runs as uid 65532. Create the bind mount with that owner first
+    # (mkdir data && sudo chown 65532:65532 data) or set user to your own uid.
+    # With rootless podman use podman unshare chown 65532:65532 data instead.
+    # user: "1000:1000"
+    volumes:
+      - ./data:/data
+    environment:
+      TITLE: gopodsync
+      # BASE_URL: https://gpodder.example.org/
+      # TRUST_PROXY: "true"

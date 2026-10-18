@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+	_ "time/tzdata" // distroless ships no zoneinfo
 
 	"github.com/theryecatcher/gopodsync/internal/buildinfo"
 )
@@ -31,7 +32,7 @@ func commands() []command {
 		{"import", "import OPML or JSON into a user", notImplemented},
 		{"create-user", "create a user", notImplemented},
 		{"compact", "remove superseded play actions", notImplemented},
-		{"healthcheck", "probe the local server", notImplemented},
+		{"healthcheck", "probe the local server", runHealthcheck},
 		{"version", "print version", runVersion},
 	}
 }
