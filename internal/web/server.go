@@ -61,6 +61,12 @@ func (s *Server) routes() {
 // root strips the BASE_URL path, sends API paths to the API and the rest to the mux.
 func (s *Server) root(w http.ResponseWriter, r *http.Request) {
 	path := r.URL.Path
+	// The container healthcheck does not know BASE_URL, so answer at the root too.
+	if path == "/healthz" && r.Method == http.MethodGet {
+		reqinfo.SetRoute(r, "GET /healthz")
+		s.healthz(w, r)
+		return
+	}
 	if base := s.base; base != "/" {
 		rest, ok := strings.CutPrefix(path, strings.TrimSuffix(base, "/"))
 		if !ok || (rest != "" && rest[0] != '/') {

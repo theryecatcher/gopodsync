@@ -34,7 +34,8 @@ func TestBasePath(t *testing.T) {
 		"/pod/static/":                   404,
 		"/pod/api/2/tags/1.json":         200,
 		"/pod/api/2/settings/bob/a.json": 503,
-		"/healthz":                       404,
+		"/healthz":                       200,
+		"/style.css":                     404,
 		"/podcast/healthz":               404,
 	} {
 		if w := get(s, path); w.Code != code {
