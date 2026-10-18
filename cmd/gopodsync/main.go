@@ -30,7 +30,7 @@ func commands() []command {
 		{"update-feeds", "fetch all feeds that need an update", notImplemented},
 		{"export", "export a user as JSON", notImplemented},
 		{"import", "import OPML or JSON into a user", notImplemented},
-		{"create-user", "create a user", notImplemented},
+		{"create-user", "create a user", runCreateUser},
 		{"compact", "remove superseded play actions", notImplemented},
 		{"healthcheck", "probe the local server", runHealthcheck},
 		{"version", "print version", runVersion},
