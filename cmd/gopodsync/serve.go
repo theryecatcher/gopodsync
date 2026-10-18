@@ -6,8 +6,10 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"sync"
 	"time"
 
+	"github.com/theryecatcher/gopodsync/internal/auth"
 	"github.com/theryecatcher/gopodsync/internal/buildinfo"
 	"github.com/theryecatcher/gopodsync/internal/config"
 	"github.com/theryecatcher/gopodsync/internal/db"
@@ -55,6 +57,12 @@ func runServe(ctx context.Context, _ []string) error {
 		IdleTimeout:       120 * time.Second,
 		ErrorLog:          slog.NewLogLogger(log.Handler(), slog.LevelWarn),
 	}
+
+	var bg sync.WaitGroup
+	defer bg.Wait()
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	bg.Go(func() { auth.NewSessions(d).RunSweeper(ctx, time.Hour, log) })
 
 	errc := make(chan error, 1)
 	go func() {
