@@ -29,14 +29,15 @@ func get(s http.Handler, path string) *httptest.ResponseRecorder {
 func TestBasePath(t *testing.T) {
 	s := newTestServer(t, &config.Config{BaseURL: "https://example.org/pod/"})
 	for path, code := range map[string]int{
-		"/pod/healthz":                   200,
-		"/pod/style.css":                 200,
-		"/pod/static/":                   404,
-		"/pod/api/2/tags/1.json":         200,
-		"/pod/api/2/settings/bob/a.json": 503,
-		"/healthz":                       200,
-		"/style.css":                     404,
-		"/podcast/healthz":               404,
+		"/pod/healthz":               200,
+		"/pod/style.css":             200,
+		"/pod/static/":               404,
+		"/pod/api/2/tags/1.json":     200,
+		"/pod/suggestions/1.json":    401,
+		"/pod/api/2/devices/bob.xml": 501,
+		"/healthz":                   200,
+		"/style.css":                 404,
+		"/podcast/healthz":           404,
 	} {
 		if w := get(s, path); w.Code != code {
 			t.Errorf("%s: %d, want %d", path, w.Code, code)

@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+
+	"github.com/theryecatcher/gopodsync/internal/auth"
 )
 
 // Error is an API reply rendered as {"code","message"}. Status replies such
@@ -24,7 +26,12 @@ func Errorf(code int, format string, args ...any) *Error {
 // WriteError renders err. Anything that is not an *Error becomes a generic 500.
 func WriteError(w http.ResponseWriter, err error) {
 	var e *Error
-	if !errors.As(err, &e) {
+	var ae *auth.Error
+	switch {
+	case errors.As(err, &e):
+	case errors.As(err, &ae):
+		e = &Error{Code: ae.Code, Message: ae.Message}
+	default:
 		e = &Error{Code: http.StatusInternalServerError, Message: "Internal server error"}
 	}
 	if e.Code == http.StatusUnauthorized {

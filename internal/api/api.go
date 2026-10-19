@@ -5,7 +5,9 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"net/url"
 
+	"github.com/theryecatcher/gopodsync/internal/auth"
 	"github.com/theryecatcher/gopodsync/internal/config"
 	"github.com/theryecatcher/gopodsync/internal/db"
 	"github.com/theryecatcher/gopodsync/internal/reqinfo"
@@ -13,14 +15,15 @@ import (
 
 // API serves every gpodder and NextCloud endpoint.
 type API struct {
-	cfg *config.Config
-	db  *db.DB
-	log *slog.Logger
+	cfg  *config.Config
+	db   *db.DB
+	log  *slog.Logger
+	auth *auth.Resolver
 }
 
 // New returns an API handler.
-func New(cfg *config.Config, d *db.DB, log *slog.Logger) *API {
-	return &API{cfg: cfg, db: d, log: log}
+func New(cfg *config.Config, d *db.DB, log *slog.Logger, rv *auth.Resolver) *API {
+	return &API{cfg: cfg, db: d, log: log, auth: rv}
 }
 
 // Handles reports whether path, relative to the base URL, is an API path.
@@ -40,20 +43,55 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	reqinfo.SetRoute(r, rt.Pattern())
 	if err := a.dispatch(w, r, rt); err != nil {
 		var e *Error
-		if !errors.As(err, &e) {
+		var ae *auth.Error
+		if !errors.As(err, &e) && !errors.As(err, &ae) {
 			a.log.ErrorContext(r.Context(), "api request failed", "route", rt.Pattern(), "err", err)
 		}
 		WriteError(w, err)
 	}
 }
 
-func (a *API) dispatch(w http.ResponseWriter, _ *http.Request, rt Route) error {
+func (a *API) dispatch(w http.ResponseWriter, r *http.Request, rt Route) error {
 	switch rt.Section {
-	case "tag", "tags", "data", "toplist", "suggestions", "favorites":
+	case "auth":
+		return a.handleAuth(w, r, rt)
+	case "tag", "tags", "data", "toplist":
+		// Public directory endpoints on gpodder.net; there is no directory here.
+		WriteJSON(w, http.StatusOK, []any{})
+		return nil
+	}
+
+	res, err := a.auth.Resolve(r, rt.Username)
+	if err != nil {
+		return err
+	}
+	reqinfo.SetUser(r, res.User.Name)
+	if res.Method == auth.MethodSession && !sameOrigin(r, a.cfg.ResolveBaseURL(r)) {
+		return Errorf(http.StatusForbidden, "Cross site request refused")
+	}
+
+	switch rt.Section {
+	case "suggestions", "favorites":
 		WriteJSON(w, http.StatusOK, []any{})
 		return nil
 	case "settings", "lists":
 		return Errorf(http.StatusServiceUnavailable, "Not implemented")
 	}
 	return Errorf(http.StatusNotImplemented, "Not implemented yet")
+}
+
+// sameOrigin guards writes authenticated by the browser session cookie.
+// SameSite=Lax stops cross site requests but not sibling subdomains, so a
+// browser supplied Origin must match the server. Native clients send none.
+func sameOrigin(r *http.Request, base string) bool {
+	if r.Method == http.MethodGet || r.Method == http.MethodHead {
+		return true
+	}
+	origin := r.Header.Get("Origin")
+	if origin == "" {
+		return true
+	}
+	o, err := url.Parse(origin)
+	b, berr := url.Parse(base)
+	return err == nil && berr == nil && o.Scheme == b.Scheme && o.Host == b.Host
 }

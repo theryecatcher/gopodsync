@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/theryecatcher/gopodsync/internal/api"
+	"github.com/theryecatcher/gopodsync/internal/auth"
 	"github.com/theryecatcher/gopodsync/internal/config"
 	"github.com/theryecatcher/gopodsync/internal/db"
 	"github.com/theryecatcher/gopodsync/internal/reqinfo"
@@ -26,6 +27,7 @@ type Server struct {
 	db      *db.DB
 	log     *slog.Logger
 	api     *api.API
+	auth    *auth.Resolver
 	mux     *http.ServeMux
 	base    string
 	handler http.Handler
@@ -33,7 +35,14 @@ type Server struct {
 
 // New builds the handler tree.
 func New(cfg *config.Config, d *db.DB, log *slog.Logger) *Server {
-	s := &Server{cfg: cfg, db: d, log: log, api: api.New(cfg, d, log), mux: http.NewServeMux(), base: basePath(cfg.BaseURL)}
+	rv := &auth.Resolver{
+		Users:        auth.NewUsers(d),
+		Sessions:     auth.NewSessions(d),
+		AppPasswords: auth.NewAppPasswords(d),
+		Limiter:      auth.NewRateLimiter(10, time.Minute),
+		IPLimiter:    auth.NewRateLimiter(50, time.Minute),
+	}
+	s := &Server{cfg: cfg, db: d, log: log, api: api.New(cfg, d, log, rv), auth: rv, mux: http.NewServeMux(), base: basePath(cfg.BaseURL)}
 	s.routes()
 
 	h := s.recoverPanics(http.HandlerFunc(s.root))
