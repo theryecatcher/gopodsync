@@ -11,6 +11,7 @@ import (
 	"github.com/theryecatcher/gopodsync/internal/config"
 	"github.com/theryecatcher/gopodsync/internal/db"
 	"github.com/theryecatcher/gopodsync/internal/reqinfo"
+	"github.com/theryecatcher/gopodsync/internal/subs"
 )
 
 // API serves every gpodder and NextCloud endpoint.
@@ -19,11 +20,12 @@ type API struct {
 	db   *db.DB
 	log  *slog.Logger
 	auth *auth.Resolver
+	subs *subs.Store
 }
 
 // New returns an API handler.
 func New(cfg *config.Config, d *db.DB, log *slog.Logger, rv *auth.Resolver) *API {
-	return &API{cfg: cfg, db: d, log: log, auth: rv}
+	return &API{cfg: cfg, db: d, log: log, auth: rv, subs: subs.NewStore(d, cfg.DeviceSyncDefault)}
 }
 
 // Handles reports whether path, relative to the base URL, is an API path.
@@ -71,6 +73,8 @@ func (a *API) dispatch(w http.ResponseWriter, r *http.Request, rt Route) error {
 	}
 
 	switch rt.Section {
+	case "devices":
+		return a.devices(w, r, rt, res.User)
 	case "suggestions", "favorites":
 		WriteJSON(w, http.StatusOK, []any{})
 		return nil

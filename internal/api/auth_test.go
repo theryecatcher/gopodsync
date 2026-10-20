@@ -54,9 +54,9 @@ func TestAuthPaths(t *testing.T) {
 		{"password with colons", req{path: "suggestions/5.json", user: "alice", pw: testPassword}, 200},
 		{"app password", req{path: "suggestions/5.json", user: "alice", pw: app}, 200},
 		{"wrong password", req{path: "suggestions/5.json", user: "alice", pw: "pass"}, 401},
-		{"gpodder token", req{path: "api/2/devices/alice__abcdef0123.json"}, 501},
+		{"gpodder token", req{path: "api/2/devices/alice__abcdef0123.json"}, 200},
 		{"bad gpodder token", req{path: "api/2/devices/alice__0000000000.json"}, 401},
-		{"current", req{path: "api/2/devices/current.json", user: "alice", pw: testPassword}, 501},
+		{"current", req{path: "api/2/devices/current.json", user: "alice", pw: testPassword}, 200},
 		{"other user's path", req{path: "api/2/devices/bob.json", user: "alice", pw: testPassword}, 401},
 		{"nothing", req{path: "suggestions/5.json"}, 401},
 	} {
