@@ -1,0 +1,13 @@
+<?xml version="1.0"?>
+<rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd">
+<channel>
+<title>Broken & Unescaped</title>
+<link>https://broken.example.org/</link>
+<language>de</language>
+<item>
+<title>Teil 1 & 2</title>
+<enclosure url='https://broken.example.org/1.mp3?a=1&amp;b=2' type="audio/mpeg">
+<itunes:duration>3600</itunes:duration>
+<description><![CDATA[Mit <b>HTML</b>]]></description>
+</item>
+<item><title>Truncated
