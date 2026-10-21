@@ -75,6 +75,10 @@ func (a *API) dispatch(w http.ResponseWriter, r *http.Request, rt Route) error {
 	switch rt.Section {
 	case "devices":
 		return a.devices(w, r, rt, res.User)
+	case SectionV1:
+		return a.subscriptionsV1(w, r, rt, res.User)
+	case "subscriptions":
+		return a.subscriptionsV2(w, r, rt, res.User)
 	case "suggestions", "favorites":
 		WriteJSON(w, http.StatusOK, []any{})
 		return nil

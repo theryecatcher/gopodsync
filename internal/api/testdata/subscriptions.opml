@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<opml version="2.0">
+	<head>
+		<title>alice on gopodsync</title>
+	</head>
+	<body>
+		<outline type="rss" text="B &amp; Co &lt;live&gt;" title="B &amp; Co &lt;live&gt;" xmlUrl="https://b.example/rss" htmlUrl="https://b.example/" description="Quotes &#34;here&#34;"></outline>
+		<outline type="rss" text="https://c.example/rss" title="https://c.example/rss" xmlUrl="https://c.example/rss"></outline>
+	</body>
+</opml>

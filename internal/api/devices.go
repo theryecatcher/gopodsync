@@ -56,6 +56,15 @@ func (a *API) devices(w http.ResponseWriter, r *http.Request, rt Route, u *auth.
 	return Errorf(http.StatusMethodNotAllowed, "Invalid HTTP method: %s", r.Method)
 }
 
+// device resolves the route's device for u, creating it on first reference.
+func (a *API) device(r *http.Request, rt Route, u *auth.User) (*subs.Device, error) {
+	dev, err := a.subs.EnsureDevice(r.Context(), u.ID, rt.DeviceID)
+	if errors.Is(err, subs.ErrInvalidDevice) {
+		return nil, Errorf(http.StatusBadRequest, "Invalid device ID")
+	}
+	return dev, err
+}
+
 // maxBody caps request bodies; subscription lists and action batches are small.
 const maxBody = 10 << 20
 

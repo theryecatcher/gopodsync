@@ -39,7 +39,7 @@ func newEnv(t *testing.T) *env {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg := &config.Config{DeviceSyncDefault: true}
+	cfg := &config.Config{DeviceSyncDefault: true, Title: "gopodsync"}
 	a := New(cfg, d, slog.New(slog.NewTextHandler(io.Discard, nil)), rv)
 	return &env{t: t, api: a, auth: rv, user: u}
 }
@@ -53,7 +53,7 @@ type req struct {
 func (e *env) do(r req) *httptest.ResponseRecorder {
 	e.t.Helper()
 	hr := httptest.NewRequest(r.method, "/"+r.path, strings.NewReader(r.body))
-	hr.URL.Path = r.path
+	hr.URL.Path, _, _ = strings.Cut(r.path, "?")
 	if r.user != "" {
 		hr.SetBasicAuth(r.user, r.pw)
 	}
