@@ -28,6 +28,11 @@ const testPassword = "pass:with:colons"
 
 func newEnv(t *testing.T) *env {
 	t.Helper()
+	return newEnvWith(t, true)
+}
+
+func newEnvWith(t *testing.T, syncDefault bool) *env {
+	t.Helper()
 	d := dbtest.New(t)
 	rv := &auth.Resolver{
 		Users:        auth.NewUsers(d),
@@ -40,7 +45,7 @@ func newEnv(t *testing.T) *env {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg := &config.Config{DeviceSyncDefault: true, Title: "gopodsync"}
+	cfg := &config.Config{DeviceSyncDefault: syncDefault, Title: "gopodsync"}
 	a := New(cfg, d, slog.New(slog.NewTextHandler(io.Discard, nil)), rv)
 	return &env{t: t, api: a, auth: rv, user: u}
 }
