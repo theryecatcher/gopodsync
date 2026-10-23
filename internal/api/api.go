@@ -85,6 +85,8 @@ func (a *API) dispatch(w http.ResponseWriter, r *http.Request, rt Route) error {
 		return a.episodes(w, r, res.User)
 	case "sync-devices":
 		return a.syncDevices(w, r, res.User)
+	case "updates":
+		return a.updates(w, r, rt, res.User)
 	case "suggestions", "favorites":
 		WriteJSON(w, http.StatusOK, []any{})
 		return nil
