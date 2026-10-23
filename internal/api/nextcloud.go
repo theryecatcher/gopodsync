@@ -1,0 +1,142 @@
+package api
+
+import (
+	"context"
+	"errors"
+	"net"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/theryecatcher/gopodsync/internal/auth"
+	"github.com/theryecatcher/gopodsync/internal/reqinfo"
+)
+
+// nextcloud implements the NextCloud login flow v2 and the gPodder Sync app
+// endpoints on top of the gpodder handlers.
+func (a *API) nextcloud(w http.ResponseWriter, r *http.Request, rt Route) error {
+	switch rt.Rest {
+	case "login/v2":
+		return a.loginFlowStart(w, r)
+	case "login/v2/poll":
+		return a.loginFlowPoll(w, r)
+	}
+
+	if _, _, ok := r.BasicAuth(); !ok {
+		return Errorf(http.StatusUnauthorized, "No username or password provided")
+	}
+	res, err := a.auth.Resolve(r, "")
+	if err != nil {
+		return err
+	}
+	reqinfo.SetUser(r, res.User.Name)
+	def := Route{Username: "current", DeviceID: "default", Format: "json"}
+
+	switch {
+	case rt.Rest == "apps/gpoddersync/subscriptions" && r.Method == http.MethodGet,
+		rt.Rest == "apps/gpoddersync/subscription_change/create" && r.Method == http.MethodPost:
+		return a.subscriptionsV2(w, r, def, res.User)
+	case rt.Rest == "apps/gpoddersync/episode_action" && r.Method == http.MethodGet,
+		rt.Rest == "apps/gpoddersync/episode_action/create" && r.Method == http.MethodPost:
+		return a.episodes(w, r, res.User)
+	}
+	return Errorf(http.StatusNotFound, "Undefined NextCloud API endpoint")
+}
+
+func (a *API) loginFlowStart(w http.ResponseWriter, r *http.Request) error {
+	if r.Method != http.MethodPost {
+		return Errorf(http.StatusMethodNotAllowed, "Invalid HTTP method: %s", r.Method)
+	}
+	// Unauthenticated and it writes a row, so it counts against the per IP limit.
+	if lim := a.auth.IPLimiter; lim != nil {
+		ip := clientIP(r)
+		if !lim.Allow(ip) {
+			return Errorf(http.StatusTooManyRequests, "Too many login requests, try again later")
+		}
+		lim.Fail(ip)
+	}
+	token := auth.RandomHex(20)
+	if _, err := a.auth.Sessions.CreateWithID(r.Context(), token, auth.KindLoginFlow, 0, nil); err != nil {
+		return err
+	}
+	base := a.cfg.ResolveBaseURL(r)
+	WriteJSON(w, http.StatusOK, map[string]any{
+		"poll":  map[string]string{"token": token, "endpoint": base + "index.php/login/v2/poll"},
+		"login": base + "login?token=" + token,
+	})
+	return nil
+}
+
+func (a *API) loginFlowPoll(w http.ResponseWriter, r *http.Request) error {
+	if r.Method != http.MethodPost {
+		return Errorf(http.StatusMethodNotAllowed, "Invalid HTTP method: %s", r.Method)
+	}
+	token := r.PostFormValue("token")
+	if token == "" || !isAlnum(token) {
+		return Errorf(http.StatusBadRequest, "Invalid token")
+	}
+	ctx := r.Context()
+	notYet := Errorf(http.StatusNotFound, "Not logged in yet")
+	sess, err := a.auth.Sessions.Get(ctx, token)
+	if errors.Is(err, auth.ErrNoSession) || (err == nil && (sess.Kind != auth.KindLoginFlow || sess.Data["app_password"] == "")) {
+		return notYet
+	}
+	if err != nil {
+		return err
+	}
+	// Take deletes atomically, so concurrent polls cannot both get the password.
+	if sess, err = a.auth.Sessions.Take(ctx, token); errors.Is(err, auth.ErrNoSession) {
+		return notYet
+	} else if err != nil {
+		return err
+	}
+	u, err := a.auth.Users.ByID(ctx, sess.UserID)
+	if err != nil {
+		return err
+	}
+	WriteJSON(w, http.StatusOK, map[string]string{
+		"server":      a.cfg.ResolveBaseURL(r),
+		"loginName":   u.Name,
+		"appPassword": sess.Data["app_password"],
+	})
+	return nil
+}
+
+// ErrNoLoginFlow is returned by CompleteLoginFlow for unknown or expired tokens.
+var ErrNoLoginFlow = errors.New("login flow not found")
+
+// CompleteLoginFlow attaches u and a new app password to a pending login flow.
+// The web login page calls it after the user signed in.
+func (a *API) CompleteLoginFlow(ctx context.Context, token string, u *auth.User) error {
+	sess, err := a.auth.Sessions.Get(ctx, token)
+	if errors.Is(err, auth.ErrNoSession) || (err == nil && sess.Kind != auth.KindLoginFlow) {
+		return ErrNoLoginFlow
+	}
+	if err != nil {
+		return err
+	}
+	if sess.Data["app_password"] != "" {
+		return nil
+	}
+	pw, err := a.auth.AppPasswords.Generate(ctx, u.ID, "NextCloud "+time.Now().Format("2006-01-02"))
+	if err != nil {
+		return err
+	}
+	sess.UserID = u.ID
+	sess.Data["app_password"] = pw
+	return a.auth.Sessions.Save(ctx, sess)
+}
+
+func isAlnum(s string) bool {
+	return strings.IndexFunc(s, func(c rune) bool {
+		return (c < 'a' || c > 'z') && (c < 'A' || c > 'Z') && (c < '0' || c > '9')
+	}) < 0
+}
+
+func clientIP(r *http.Request) string {
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return r.RemoteAddr
+	}
+	return host
+}

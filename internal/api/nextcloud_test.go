@@ -1,0 +1,75 @@
+package api
+
+import (
+	"context"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"testing"
+)
+
+func (e *env) poll(token string) *httptest.ResponseRecorder {
+	hr := httptest.NewRequest("POST", "/index.php/login/v2/poll", strings.NewReader(url.Values{"token": {token}}.Encode()))
+	hr.URL.Path = "index.php/login/v2/poll"
+	hr.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	w := httptest.NewRecorder()
+	e.api.ServeHTTP(w, hr)
+	return w
+}
+
+func TestNextcloudLoginFlow(t *testing.T) {
+	e := newEnv(t)
+	start := decode[struct {
+		Poll struct {
+			Token    string `json:"token"`
+			Endpoint string `json:"endpoint"`
+		} `json:"poll"`
+		Login string `json:"login"`
+	}](t, e.do(req{method: "POST", path: "index.php/login/v2"}))
+	token := start.Poll.Token
+	if len(token) != 40 || start.Login != "http://example.com/login?token="+token || start.Poll.Endpoint != "http://example.com/index.php/login/v2/poll" {
+		t.Fatalf("start %+v", start)
+	}
+
+	if w := e.poll(token); w.Code != 404 {
+		t.Fatalf("poll before login: %d", w.Code)
+	}
+	if w := e.poll("../etc"); w.Code != 400 {
+		t.Fatalf("bad token: %d", w.Code)
+	}
+	for range 2 {
+		// A reloaded login page must not mint a second app password.
+		if err := e.api.CompleteLoginFlow(context.Background(), token, e.user); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if list, _ := e.auth.AppPasswords.List(context.Background(), e.user.ID); len(list) != 1 {
+		t.Fatalf("app passwords %d", len(list))
+	}
+	creds := decode[map[string]string](t, e.poll(token))
+	if creds["loginName"] != "alice" || creds["server"] != "http://example.com/" || len(creds["appPassword"]) != 52 {
+		t.Fatalf("poll %v", creds)
+	}
+	if w := e.poll(token); w.Code != 404 {
+		t.Fatalf("flow reusable: %d", w.Code)
+	}
+
+	app := creds["appPassword"]
+	w := e.do(req{method: "POST", path: "index.php/apps/gpoddersync/episode_action/create", user: "alice", pw: app,
+		body: `[{"podcast":"https://a/feed","episode":"https://a/1.mp3","action":"play","position":5}]`})
+	if w.Code != 200 {
+		t.Fatalf("create action: %d %s", w.Code, w.Body)
+	}
+	got := decode[actionsReply](t, e.do(req{method: "GET", path: "index.php/apps/gpoddersync/episode_action?since=0", user: "alice", pw: app}))
+	if len(got.Actions) != 1 {
+		t.Errorf("actions %v", got.Actions)
+	}
+	w = e.do(req{method: "POST", path: "index.php/apps/gpoddersync/subscription_change/create", user: "alice", pw: app, body: `{"add":["https://b/feed"],"remove":[]}`})
+	sub := decode[changes](t, e.do(req{method: "GET", path: "index.php/apps/gpoddersync/subscriptions?since=0", user: "alice", pw: app}))
+	if w.Code != 200 || len(sub.Add) != 2 {
+		t.Errorf("subscriptions %d %+v", w.Code, sub)
+	}
+	if w := e.do(req{method: "GET", path: "index.php/apps/gpoddersync/subscriptions"}); w.Code != 401 {
+		t.Errorf("no credentials: %d", w.Code)
+	}
+}

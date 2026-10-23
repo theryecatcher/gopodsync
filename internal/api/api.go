@@ -57,6 +57,8 @@ func (a *API) dispatch(w http.ResponseWriter, r *http.Request, rt Route) error {
 	switch rt.Section {
 	case "auth":
 		return a.handleAuth(w, r, rt)
+	case SectionNextcloud:
+		return a.nextcloud(w, r, rt)
 	case "tag", "tags", "data", "toplist":
 		// Public directory endpoints on gpodder.net; there is no directory here.
 		WriteJSON(w, http.StatusOK, []any{})
