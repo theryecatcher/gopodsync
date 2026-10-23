@@ -101,10 +101,11 @@ func (s *Store) AddActions(ctx context.Context, userID int64, actions []Action) 
 
 // ActionFilter narrows ListActions.
 type ActionFilter struct {
-	Since      int64  // uploaded >= Since
-	Podcast    string // subscription URL
-	DeviceID   int64  // devices.id
-	Aggregated bool   // newest action per episode only
+	Since      int64    // uploaded >= Since
+	Podcast    string   // subscription URL
+	DeviceID   int64    // devices.id
+	Episodes   []string // media URLs, nil for all
+	Aggregated bool     // newest action per episode only
 }
 
 // ListActions returns the user's actions oldest first.
@@ -130,12 +131,21 @@ func (s *Store) EachAction(ctx context.Context, userID int64, f ActionFilter, fn
 			WHERE a.user = ?1 AND a.uploaded >= ?2
 				AND (?3 = '' OR s.url = ?3)
 				AND (?4 = 0 OR a.device = ?4)
+				AND (?6 IS NULL OR a.episode_url IN (SELECT value FROM json_each(?6)))
 		)
 		SELECT podcast, episode_url, action, device, deviceid, timestamp, uploaded, started, position, total, guid, data
 		FROM f
 		WHERE NOT ?5 OR newest = 1
 		ORDER BY timestamp, id`
-	args := []any{userID, f.Since, f.Podcast, f.DeviceID, f.Aggregated}
+	var episodes any
+	if f.Episodes != nil {
+		b, err := json.Marshal(f.Episodes)
+		if err != nil {
+			return err
+		}
+		episodes = string(b)
+	}
+	args := []any{userID, f.Since, f.Podcast, f.DeviceID, f.Aggregated, episodes}
 
 	rows, err := s.db.R.QueryContext(ctx, q, args...)
 	if err != nil {
