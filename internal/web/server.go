@@ -4,6 +4,7 @@ package web
 import (
 	"embed"
 	"errors"
+	"html/template"
 	"log/slog"
 	"net"
 	"net/http"
@@ -30,6 +31,8 @@ type Server struct {
 	auth    *auth.Resolver
 	mux     *http.ServeMux
 	base    string
+	pages   map[string]*template.Template
+	web     http.Handler
 	handler http.Handler
 }
 
@@ -43,7 +46,13 @@ func New(cfg *config.Config, d *db.DB, log *slog.Logger) *Server {
 		IPLimiter:    auth.NewRateLimiter(50, time.Minute),
 	}
 	s := &Server{cfg: cfg, db: d, log: log, api: api.New(cfg, d, log, rv), auth: rv, mux: http.NewServeMux(), base: basePath(cfg.BaseURL)}
+	pages, err := parseTemplates()
+	if err != nil {
+		panic(err) // embedded templates; only a broken build gets here
+	}
+	s.pages = pages
 	s.routes()
+	s.web = s.withSession(s.checkCSRF(s.mux))
 
 	h := s.recoverPanics(http.HandlerFunc(s.root))
 	h = securityHeaders(h)
@@ -96,11 +105,10 @@ func (s *Server) root(w http.ResponseWriter, r *http.Request) {
 		s.api.ServeHTTP(w, r2)
 		return
 	}
-	h, pattern := s.mux.Handler(r2)
-	if pattern != "" {
+	if _, pattern := s.mux.Handler(r2); pattern != "" {
 		reqinfo.SetRoute(r, pattern)
 	}
-	h.ServeHTTP(w, r2)
+	s.web.ServeHTTP(w, r2)
 }
 
 func basePath(baseURL string) string {

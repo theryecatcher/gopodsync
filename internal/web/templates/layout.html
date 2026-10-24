@@ -1,0 +1,19 @@
+{{define "layout"}}<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1.0">
+	<link rel="stylesheet" href="{{.Base}}style.css">
+	<link rel="icon" href="{{.Base}}icon.svg">
+	<title>{{.Title}}</title>
+</head>
+<body>
+<h1><a href="{{.Base}}">{{.Title}}</a> <img src="{{.Base}}icon.svg" alt=""></h1>
+<main>
+{{with .Flash}}<p class="{{if .Error}}error{{else}}success{{end}} center">{{.Message}}</p>{{end}}
+{{template "content" .}}
+</main>
+<script src="{{.Base}}static/app.js"></script>
+</body>
+</html>
+{{end}}
