@@ -323,3 +323,34 @@ func recompute(ctx context.Context, tx *sql.Tx, subID, ts int64) error {
 		WHERE id = ? AND subscriptions.deleted != d.deleted`, ts, subID, subID)
 	return err
 }
+
+// Activity is an active subscription with a summary of its episode actions.
+type Activity struct {
+	Subscription
+	Actions    int
+	LastChange int64
+}
+
+// ListActivity returns the user's active subscriptions, most recently used first.
+func (s *Store) ListActivity(ctx context.Context, userID int64) ([]Activity, error) {
+	rows, err := s.db.R.QueryContext(ctx, `SELECT `+subColumns+`,
+			(SELECT count(*) FROM episode_actions a WHERE a.subscription = s.id),
+			max(s.changed, COALESCE((SELECT max(a.uploaded) FROM episode_actions a WHERE a.subscription = s.id), 0)) AS last
+		FROM subscriptions s LEFT JOIN feeds f ON f.id = s.feed
+		WHERE s.user = ? AND s.deleted = 0
+		ORDER BY last DESC, s.id`, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Activity
+	for rows.Next() {
+		var a Activity
+		if err := rows.Scan(&a.ID, &a.URL, &a.FeedID, &a.Title, &a.Website, &a.Description, &a.ImageURL, &a.Deleted, &a.Changed,
+			&a.Actions, &a.LastChange); err != nil {
+			return nil, err
+		}
+		out = append(out, a)
+	}
+	return out, rows.Err()
+}
