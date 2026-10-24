@@ -130,6 +130,27 @@ func (rv *Resolver) basic(r *http.Request, name, pw string) (*Result, error) {
 	return nil, rv.fail(ip, key, MethodPassword, unauthorized("Invalid username/password"))
 }
 
+// Password checks a login form. It shares the rate limits of the API but
+// accepts only the account password, never an app password.
+func (rv *Resolver) Password(r *http.Request, name, pw string) (*User, error) {
+	ip, key := clientIP(r), clientIP(r)+"|"+name
+	if err := rv.allow(ip, key); err != nil {
+		return nil, err
+	}
+	u, err := rv.Users.ByName(r.Context(), name)
+	if errors.Is(err, ErrNoUser) {
+		VerifyPassword(dummyHash, pw)
+		return nil, rv.fail(ip, key, MethodPassword, unauthorized("Invalid username or password"))
+	}
+	if err != nil {
+		return nil, err
+	}
+	if !VerifyPassword(u.Password, pw) {
+		return nil, rv.fail(ip, key, MethodPassword, unauthorized("Invalid username or password"))
+	}
+	return u, nil
+}
+
 // UserFromSession returns the user of a live web session cookie, or nil.
 func (rv *Resolver) UserFromSession(r *http.Request) (*User, *Session, error) {
 	c, err := r.Cookie(CookieName)
