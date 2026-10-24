@@ -1,0 +1,79 @@
+package web
+
+import (
+	"errors"
+	"net/http"
+
+	"github.com/theryecatcher/gopodsync/internal/api"
+	"github.com/theryecatcher/gopodsync/internal/auth"
+)
+
+type loginData struct {
+	Error string
+	Token string
+	Login string
+}
+
+func (s *Server) loginPage(w http.ResponseWriter, r *http.Request) {
+	token := r.URL.Query().Get("token")
+	if currentUser(r) != nil && token == "" {
+		s.redirect(w, r, "")
+		return
+	}
+	s.render(w, r, http.StatusOK, "login", loginData{Token: token})
+}
+
+func (s *Server) login(w http.ResponseWriter, r *http.Request) {
+	token := r.PostFormValue("token")
+	u := currentUser(r)
+
+	if u == nil {
+		name := r.PostFormValue("login")
+		var err error
+		u, err = s.auth.Password(r, name, r.PostFormValue("password"))
+		var ae *auth.Error
+		if errors.As(err, &ae) {
+			s.render(w, r, ae.Code, "login", loginData{Error: ae.Message, Token: token, Login: name})
+			return
+		}
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		sess, err := s.auth.Sessions.Create(r.Context(), auth.KindWeb, u.ID, nil)
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		auth.SetCookie(w, sess, s.cfg.SecureCookies(r))
+	} else if token != "" && r.PostFormValue("allow") == "" {
+		s.redirect(w, r, "")
+		return
+	}
+
+	if token == "" {
+		s.redirect(w, r, "")
+		return
+	}
+	err := s.api.CompleteLoginFlow(r.Context(), token, u)
+	if errors.Is(err, api.ErrNoLoginFlow) {
+		s.renderError(w, r, http.StatusNotFound, "This login request expired. Start again from your app.")
+		return
+	}
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	s.render(w, r, http.StatusOK, "linked", nil)
+}
+
+func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
+	if sess := currentSession(r); sess != nil {
+		if err := s.auth.Sessions.Destroy(r.Context(), sess.ID); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+	}
+	auth.ClearCookie(w, s.cfg.SecureCookies(r))
+	s.redirect(w, r, "")
+}

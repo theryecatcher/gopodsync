@@ -1,0 +1,7 @@
+{{define "content"}}
+<p class="center" aria-hidden="true"><img src="{{.Base}}icon.svg" width="150" alt=""></p>
+<p class="center">
+	<a href="{{.Base}}login" class="btn">Login</a>
+	{{if .Data.CanRegister}}<a href="{{.Base}}register" class="btn">Create account</a>{{end}}
+</p>
+{{end}}

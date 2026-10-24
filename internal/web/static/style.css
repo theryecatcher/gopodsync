@@ -255,6 +255,7 @@ nav ul {
 input.url {
 	width: 20em;
 	max-width: 60vw;
+	field-sizing: content;
 }
 
 .inline-form {

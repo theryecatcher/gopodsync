@@ -1,0 +1,37 @@
+{{define "content"}}
+<p class="center"><img src="{{.Base}}icon.svg" width="150" alt=""></p>
+<h2 class="center">Logged in as {{.User.Name}}</h2>
+<p class="center">You have {{.Data.Subscriptions}} active subscriptions.</p>
+<nav class="center">
+	<ul>
+		<li><a href="{{.Base}}subscriptions" class="btn sm">Subscriptions</a></li>
+		<li>
+			<form method="post" action="{{.Base}}logout" class="inline-form">
+				<input type="hidden" name="csrf" value="{{.CSRF}}">
+				<button type="submit" class="btn sm">Logout</button>
+			</form>
+		</li>
+	</ul>
+</nav>
+
+<fieldset>
+	<legend>Sync URL</legend>
+	<p class="center help">Use this address in your podcast application:</p>
+	<p class="center"><input type="text" class="url" id="sync-url" value="{{.Data.SyncURL}}" readonly> <button class="btn sm" data-copy="#sync-url">Copy</button></p>
+</fieldset>
+
+<form method="post" action="{{.Base}}">
+	<input type="hidden" name="csrf" value="{{.CSRF}}">
+	<fieldset>
+		<legend>gPodder desktop username</legend>
+	{{with .User.GPodderToken}}
+		<h3 class="center">Your secret gPodder username: <code>{{.}}</code></h3>
+		<p class="center help">Use it in gPodder desktop, which cannot send a password.</p>
+		<p class="center"><button type="submit" name="token" value="disable" class="btn sm">Disable gPodder username</button></p>
+	{{else}}
+		<p class="center help">gPodder desktop cannot send a password. Create a secret username that works on its own:</p>
+		<p class="center"><button type="submit" name="token" value="enable" class="btn sm">Enable gPodder username</button></p>
+	{{end}}
+	</fieldset>
+</form>
+{{end}}

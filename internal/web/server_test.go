@@ -15,7 +15,7 @@ import (
 func newTestServer(t *testing.T, cfg *config.Config) *Server {
 	t.Helper()
 	if cfg == nil {
-		cfg = &config.Config{}
+		cfg = &config.Config{Title: "gopodsync", SecretKey: []byte("test secret"), DeviceSyncDefault: true}
 	}
 	return New(cfg, dbtest.New(t), slog.New(slog.NewTextHandler(io.Discard, nil)))
 }

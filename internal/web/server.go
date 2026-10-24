@@ -17,6 +17,7 @@ import (
 	"github.com/theryecatcher/gopodsync/internal/config"
 	"github.com/theryecatcher/gopodsync/internal/db"
 	"github.com/theryecatcher/gopodsync/internal/reqinfo"
+	"github.com/theryecatcher/gopodsync/internal/subs"
 )
 
 //go:embed static
@@ -29,6 +30,7 @@ type Server struct {
 	log     *slog.Logger
 	api     *api.API
 	auth    *auth.Resolver
+	subs    *subs.Store
 	mux     *http.ServeMux
 	base    string
 	pages   map[string]*template.Template
@@ -45,7 +47,10 @@ func New(cfg *config.Config, d *db.DB, log *slog.Logger) *Server {
 		Limiter:      auth.NewRateLimiter(10, time.Minute),
 		IPLimiter:    auth.NewRateLimiter(50, time.Minute),
 	}
-	s := &Server{cfg: cfg, db: d, log: log, api: api.New(cfg, d, log, rv), auth: rv, mux: http.NewServeMux(), base: basePath(cfg.BaseURL)}
+	s := &Server{
+		cfg: cfg, db: d, log: log, api: api.New(cfg, d, log, rv), auth: rv,
+		subs: subs.NewStore(d, cfg.DeviceSyncDefault), mux: http.NewServeMux(), base: basePath(cfg.BaseURL),
+	}
 	pages, err := parseTemplates()
 	if err != nil {
 		panic(err) // embedded templates; only a broken build gets here
@@ -74,6 +79,14 @@ func (s *Server) routes() {
 		s.mux.Handle("GET /"+name, rewrite("/static/"+name, static))
 	}
 	s.mux.HandleFunc("GET /healthz", s.healthz)
+
+	s.mux.HandleFunc("GET /{$}", s.index)
+	s.mux.HandleFunc("POST /{$}", s.requireUser(s.toggleToken))
+	s.mux.HandleFunc("GET /login", s.loginPage)
+	s.mux.HandleFunc("POST /login", s.login)
+	s.mux.HandleFunc("POST /logout", s.logout)
+	s.mux.HandleFunc("GET /register", s.registerPage)
+	s.mux.HandleFunc("POST /register", s.register)
 }
 
 // root strips the BASE_URL path, sends API paths to the API and the rest to the mux.
