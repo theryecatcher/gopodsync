@@ -221,3 +221,9 @@ func realIP(next http.Handler) http.Handler {
 		next.ServeHTTP(w, r)
 	})
 }
+
+// API returns the API handler, for the login page and tests.
+func (s *Server) API() *api.API { return s.api }
+
+// Users returns the user store.
+func (s *Server) Users() *auth.Users { return s.auth.Users }
