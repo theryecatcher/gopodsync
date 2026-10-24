@@ -31,6 +31,7 @@ type Server struct {
 	api     *api.API
 	auth    *auth.Resolver
 	subs    *subs.Store
+	feeds   FeedQueue
 	mux     *http.ServeMux
 	base    string
 	pages   map[string]*template.Template
@@ -49,7 +50,7 @@ func New(cfg *config.Config, d *db.DB, log *slog.Logger) *Server {
 	}
 	s := &Server{
 		cfg: cfg, db: d, log: log, api: api.New(cfg, d, log, rv), auth: rv,
-		subs: subs.NewStore(d, cfg.DeviceSyncDefault), mux: http.NewServeMux(), base: basePath(cfg.BaseURL),
+		subs: subs.NewStore(d, cfg.DeviceSyncDefault), feeds: noQueue{}, mux: http.NewServeMux(), base: basePath(cfg.BaseURL),
 	}
 	pages, err := parseTemplates()
 	if err != nil {
@@ -87,6 +88,8 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("POST /logout", s.logout)
 	s.mux.HandleFunc("GET /register", s.registerPage)
 	s.mux.HandleFunc("POST /register", s.register)
+	s.mux.HandleFunc("GET /subscriptions", s.requireUser(s.subscriptionsPage))
+	s.mux.HandleFunc("POST /subscriptions", s.requireUser(s.updateSubscriptions))
 }
 
 // root strips the BASE_URL path, sends API paths to the API and the rest to the mux.

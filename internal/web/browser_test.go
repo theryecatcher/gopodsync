@@ -150,3 +150,17 @@ func pollStatus(t *testing.T, base, token string) int {
 	resp.Body.Close()
 	return resp.StatusCode
 }
+
+// loggedIn returns a browser logged in as a fresh user alice.
+func loggedIn(t *testing.T, s *Server) *browser {
+	t.Helper()
+	if _, err := s.auth.Users.Create(t.Context(), "alice", "longenough"); err != nil {
+		t.Fatal(err)
+	}
+	b := newBrowser(t, s)
+	b.get("/login")
+	if _, page := b.post("/login", url.Values{"login": {"alice"}, "password": {"longenough"}}); !strings.Contains(page, "Logged in as alice") {
+		t.Fatalf("login: %s", page)
+	}
+	return b
+}

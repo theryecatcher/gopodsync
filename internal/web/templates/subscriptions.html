@@ -1,0 +1,49 @@
+{{define "content"}}
+<nav class="center">
+	<ul>
+		<li><a href="{{.Base}}" class="btn sm" aria-label="Go back">&larr; Back</a></li>
+		<li><a href="{{.Base}}subscriptions/{{.User.Name}}.opml" class="btn sm">OPML</a></li>
+		{{if .Data.CanUpdate}}<li><a href="{{.Base}}update" class="btn sm">Update all feeds</a></li>{{end}}
+	</ul>
+</nav>
+
+<form method="post" action="{{.Base}}subscriptions">
+	<input type="hidden" name="csrf" value="{{.CSRF}}">
+	<fieldset>
+		<legend>Subscribe to a new podcast</legend>
+		<p class="center help">Enter the RSS feed URL of the podcast:</p>
+		<p class="center"><input type="url" name="feed_url" class="url" placeholder="https://example.com/feed.xml" required> <button type="submit" name="do" value="subscribe" class="btn sm">Subscribe</button></p>
+	</fieldset>
+</form>
+
+{{if .Data.Subscriptions}}
+<table>
+	<thead>
+		<tr>
+			<th scope="col">Podcast</th>
+			<th scope="col">Last activity</th>
+			<th scope="col">Actions</th>
+			<th scope="col"></th>
+		</tr>
+	</thead>
+	<tbody>
+	{{range .Data.Subscriptions}}
+		<tr>
+			<th scope="row"><a href="{{$.Base}}feed?id={{.ID}}">{{if .Title}}{{.Title}}{{else}}{{.URL}}{{end}}</a></th>
+			<td><time datetime="{{isoDate (unix .LastChange)}}">{{relativeDate (unix .LastChange)}}</time></td>
+			<td>{{.Actions}}</td>
+			<td>
+				<form method="post" action="{{$.Base}}subscriptions" class="inline-form" data-confirm="Unsubscribe from this podcast?">
+					<input type="hidden" name="csrf" value="{{$.CSRF}}">
+					<input type="hidden" name="id" value="{{.ID}}">
+					<button type="submit" name="do" value="unsubscribe" class="btn sm btn-danger" title="Unsubscribe">✕</button>
+				</form>
+			</td>
+		</tr>
+	{{end}}
+	</tbody>
+</table>
+{{else}}
+<p class="center help">No subscriptions yet.</p>
+{{end}}
+{{end}}
