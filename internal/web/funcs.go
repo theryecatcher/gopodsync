@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"html"
 	"html/template"
+	"net/url"
+	"path"
 	"regexp"
 	"strings"
 	"time"
@@ -96,7 +98,20 @@ func relativeFrom(now, t time.Time) string {
 	return plural(max(1, int(d.Minutes())), "minute")
 }
 
+// episodeTitle falls back to the media file name.
+func episodeTitle(title, mediaURL string) string {
+	if title != "" {
+		return title
+	}
+	if u, err := url.Parse(mediaURL); err == nil && path.Base(u.Path) != "/" && path.Base(u.Path) != "." {
+		return path.Base(u.Path)
+	}
+	return mediaURL
+}
+
 var funcs = template.FuncMap{
+	"episodeTitle":      episodeTitle,
+	"sub":               func(a, b int64) int64 { return max(0, a-b) },
 	"formatDescription": formatDescription,
 	"formatDuration":    formatDuration,
 	"relativeDate":      relativeDate,

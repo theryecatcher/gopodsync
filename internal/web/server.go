@@ -90,6 +90,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("POST /register", s.register)
 	s.mux.HandleFunc("GET /subscriptions", s.requireUser(s.subscriptionsPage))
 	s.mux.HandleFunc("POST /subscriptions", s.requireUser(s.updateSubscriptions))
+	s.mux.HandleFunc("GET /feed", s.requireUser(s.feedPage))
 }
 
 // root strips the BASE_URL path, sends API paths to the API and the rest to the mux.

@@ -1,0 +1,58 @@
+{{define "content"}}
+{{$sub := .Data.Subscription}}
+<p class="center">
+	<a href="{{.Base}}subscriptions" class="btn sm" aria-label="Go back">&larr; Back</a>
+	<a href="{{.Base}}feed?id={{$sub.ID}}&amp;actions" class="btn sm">List sync actions</a>
+</p>
+
+{{if $sub.Title}}
+<article class="feed">
+	{{with $sub.ImageURL}}<figure><img src="{{.}}" alt=""></figure>{{end}}
+	<h2>{{if $sub.Website}}<a href="{{$sub.Website}}">{{$sub.Title}}</a>{{else}}{{$sub.Title}}{{end}}</h2>
+	<p>{{formatDescription $sub.Description}}</p>
+</article>
+{{else}}
+<h2>{{$sub.URL}}</h2>
+<p class="help">No information is available on this feed yet.</p>
+{{end}}
+
+{{with .Data.Episodes}}
+<h2>Episodes ({{len .}})</h2>
+<table>
+	<thead>
+		<tr>
+			<td></td>
+			<th scope="col">Title</th>
+			<th scope="col">Date</th>
+			<th scope="col">Progress</th>
+		</tr>
+	</thead>
+	<tbody>
+	{{range .}}
+		<tr{{if and .Duration (ge .Position .Duration)}} class="disabled"{{end}} data-media="{{.MediaURL}}" data-podcast="{{$sub.URL}}" data-title="{{episodeTitle .Title .MediaURL}}" data-pos="{{.Position}}" data-total="{{.Duration}}">
+			<td><button type="button" class="episode-btn" title="Play in browser">Play</button></td>
+			<th scope="row"><a href="{{.MediaURL}}" class="episode-link">{{episodeTitle .Title .MediaURL}}</a></th>
+			<td>{{if .PubDate}}<time datetime="{{isoDate (unix .PubDate)}}">{{(unix .PubDate).Format "02/01/2006"}}</time>{{end}}</td>
+			<td>
+			{{if .Position}}
+				<span class="progress">{{formatDuration .Position}} <progress max="{{.Duration}}" value="{{.Position}}"></progress> -{{formatDuration (sub .Duration .Position)}}</span>
+			{{else}}
+				<span class="duration">{{formatDuration .Duration}}</span>
+			{{end}}
+			</td>
+		</tr>
+	{{end}}
+	</tbody>
+</table>
+{{end}}
+
+<div id="player-bar" hidden>
+	<div id="pb-meta">
+		<div id="pb-title"></div>
+		<div id="pb-status" class="help"></div>
+	</div>
+	<audio id="pb-audio" controls preload="metadata"></audio>
+	<button type="button" id="pb-close" title="Close player">&#10005;</button>
+</div>
+<script src="{{.Base}}player.js"></script>
+{{end}}

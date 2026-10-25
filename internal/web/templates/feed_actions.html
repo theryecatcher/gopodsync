@@ -1,0 +1,30 @@
+{{define "content"}}
+<p class="center">
+	<a href="{{.Base}}feed?id={{.Data.Subscription.ID}}" class="btn sm" aria-label="Go back">&larr; Back</a>
+</p>
+
+<h2>Actions</h2>
+<p class="help">Episode titles may be missing when a podcast host rewrites media URLs for tracking.</p>
+<table>
+	<thead>
+		<tr>
+			<th scope="col">Action</th>
+			<th scope="col">Device</th>
+			<th scope="col">Date</th>
+			<th scope="col">Episode</th>
+			<th scope="col">Details</th>
+		</tr>
+	</thead>
+	<tbody>
+	{{range .Data.Actions}}
+		<tr>
+			<th scope="row">{{.Action}}</th>
+			<td>{{.Device}}</td>
+			<td><time datetime="{{isoDate (unix .Timestamp)}}">{{(unix .Timestamp).Format "02/01/2006 15:04"}}</time></td>
+			<td><a href="{{.EpisodeURL}}">{{episodeTitle .Title .EpisodeURL}}</a></td>
+			<td>{{if eq .Action "play"}}Position {{formatDuration .Position}}{{end}}</td>
+		</tr>
+	{{end}}
+	</tbody>
+</table>
+{{end}}
