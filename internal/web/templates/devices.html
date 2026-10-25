@@ -1,0 +1,96 @@
+{{define "content"}}
+<nav class="center"><ul><li><a href="{{.Base}}" class="btn sm" aria-label="Go back">&larr; Back</a></li></ul></nav>
+
+<h2>Devices</h2>
+{{if .Data.Devices}}
+<table>
+	<thead>
+		<tr>
+			<th scope="col">Device</th>
+			<th scope="col">Type</th>
+			<th scope="col">Last seen</th>
+			<th scope="col">Subscriptions</th>
+			<th scope="col">Sync</th>
+			<th scope="col"></th>
+		</tr>
+	</thead>
+	<tbody>
+	{{range .Data.Devices}}
+		<tr>
+			<th scope="row">
+				<form method="post" action="{{$.Base}}devices" class="inline-form">
+					<input type="hidden" name="csrf" value="{{$.CSRF}}">
+					<input type="hidden" name="device" value="{{.DeviceID}}">
+					<input type="text" name="caption" value="{{.Caption}}" aria-label="Name of {{.DeviceID}}">
+					<button type="submit" name="do" value="rename" class="btn sm">Rename</button>
+				</form>
+				<br><code>{{.DeviceID}}</code>
+			</th>
+			<td>{{.Type}}</td>
+			<td>{{if .LastSeen.IsZero}}never{{else}}<time datetime="{{isoDate .LastSeen}}">{{relativeDate .LastSeen}}</time>{{end}}</td>
+			<td>{{.Subscriptions}}</td>
+			<td>
+				<form method="post" action="{{$.Base}}devices" class="inline-form">
+					<input type="hidden" name="csrf" value="{{$.CSRF}}">
+					<input type="hidden" name="device" value="{{.DeviceID}}">
+					{{if .SyncGroup}}
+					<span>Group {{.SyncGroup}}</span> <button type="submit" name="do" value="unsync" class="btn sm">Stop sync</button>
+					{{else}}
+					<button type="submit" name="do" value="sync" class="btn sm">Sync with all</button>
+					{{end}}
+				</form>
+			</td>
+			<td>
+				<form method="post" action="{{$.Base}}devices" class="inline-form" data-confirm="Delete this device? Its history is kept.">
+					<input type="hidden" name="csrf" value="{{$.CSRF}}">
+					<input type="hidden" name="device" value="{{.DeviceID}}">
+					<button type="submit" name="do" value="delete" class="btn sm btn-danger" title="Delete">✕</button>
+				</form>
+			</td>
+		</tr>
+	{{end}}
+	</tbody>
+</table>
+{{else}}
+<p class="center help">No device has synced yet.</p>
+{{end}}
+
+<h2>App passwords</h2>
+<p class="help">Give each app its own password so you can revoke it without changing yours.</p>
+{{with .Data.NewPassword}}
+<p class="success center">New app password, shown only once:</p>
+<p class="center"><input type="text" class="url" id="new-password" value="{{.}}" readonly> <button class="btn sm" data-copy="#new-password">Copy</button></p>
+{{end}}
+<form method="post" action="{{.Base}}devices">
+	<input type="hidden" name="csrf" value="{{.CSRF}}">
+	<p class="center"><input type="text" name="name" placeholder="App name" required maxlength="100"> <button type="submit" name="do" value="create_password" class="btn sm">Create</button></p>
+</form>
+{{if .Data.Passwords}}
+<table>
+	<thead>
+		<tr>
+			<th scope="col">Name</th>
+			<th scope="col">Created</th>
+			<th scope="col">Last used</th>
+			<th scope="col"></th>
+		</tr>
+	</thead>
+	<tbody>
+	{{range .Data.Passwords}}
+		<tr>
+			<th scope="row">{{.Name}}</th>
+			<td><time datetime="{{isoDate .Created}}">{{relativeDate .Created}}</time></td>
+			<td>{{if .LastUsed.IsZero}}never{{else}}<time datetime="{{isoDate .LastUsed}}">{{relativeDate .LastUsed}}</time>{{end}}</td>
+			<td>
+				<form method="post" action="{{$.Base}}devices" class="inline-form" data-confirm="Revoke this app password?">
+					<input type="hidden" name="csrf" value="{{$.CSRF}}">
+					<input type="hidden" name="id" value="{{.ID}}">
+					<button type="submit" name="do" value="revoke_password" class="btn sm btn-danger" title="Revoke">✕</button>
+				</form>
+			</td>
+		</tr>
+	{{end}}
+	</tbody>
+</table>
+{{end}}
+{{end}}
