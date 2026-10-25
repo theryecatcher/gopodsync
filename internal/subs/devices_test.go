@@ -132,3 +132,35 @@ func TestNewDeviceWithoutGroupInheritsUnion(t *testing.T) {
 		t.Errorf("new device got %v group %d", got, c.SyncGroup)
 	}
 }
+
+func TestDeleteDevice(t *testing.T) {
+	ctx := context.Background()
+	d := dbtest.New(t)
+	s := NewStore(d, false)
+	uid := newUser(t, d, "alice")
+	phone, _ := s.EnsureDevice(ctx, uid, "phone")
+	tablet, _ := s.EnsureDevice(ctx, uid, "tablet")
+	s.ApplyChanges(ctx, phone, []string{"https://phone/only"}, nil, nil, 100)
+	s.ApplyChanges(ctx, tablet, []string{"https://tablet/only"}, nil, nil, 100)
+	active := func() int {
+		var n int
+		d.R.QueryRow("SELECT count(*) FROM subscriptions WHERE user = ? AND deleted = 0", uid).Scan(&n)
+		return n
+	}
+
+	if err := s.DeleteDevice(ctx, uid, "phone", 200); err != nil {
+		t.Fatal(err)
+	}
+	if n := active(); n != 1 {
+		t.Errorf("after deleting phone %d active, want only the tablet's", n)
+	}
+	if err := s.DeleteDevice(ctx, uid, "tablet", 300); err != nil {
+		t.Fatal(err)
+	}
+	if n := active(); n != 1 {
+		t.Errorf("deleting the last device unsubscribed the user: %d active", n)
+	}
+	if err := s.DeleteDevice(ctx, uid, "tablet", 400); !errors.Is(err, ErrNoDevice) {
+		t.Errorf("deleting twice: %v", err)
+	}
+}

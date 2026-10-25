@@ -225,3 +225,35 @@ func (s *Store) Update(ctx context.Context, userID int64, deviceID string, capti
 	}
 	return deviceByID(ctx, s.db.R, userID, dev.DeviceID)
 }
+
+// DeleteDevice removes a device. Its actions stay, without a device. The
+// user level flags of its subscriptions are recomputed from the remaining
+// devices; deleting the last device keeps them, as the web UI still shows them.
+func (s *Store) DeleteDevice(ctx context.Context, userID int64, deviceID string, ts int64) error {
+	return s.db.Tx(ctx, func(tx *sql.Tx) error {
+		dev, err := deviceByID(ctx, tx, userID, deviceID)
+		if err != nil {
+			return err
+		}
+		subIDs, err := ids(tx.QueryContext(ctx, "SELECT subscription FROM device_subscriptions WHERE device = ? AND deleted = 0", dev.ID))
+		if err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, "DELETE FROM devices WHERE id = ?", dev.ID); err != nil {
+			return err
+		}
+		var left int
+		if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM devices WHERE user = ?", userID).Scan(&left); err != nil {
+			return err
+		}
+		if left == 0 {
+			return nil
+		}
+		for _, id := range subIDs {
+			if err := recompute(ctx, tx, id, ts); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
