@@ -1,0 +1,9 @@
+{"version":1,
+"exported":"2026-10-16T12:00:00Z",
+"user":"alice",
+"devices":[{"id":"phone","caption":"Phone","type":"mobile","sync_group":1},{"id":"laptop","caption":"Laptop","type":"laptop"}],
+"subscriptions":[{"url":"https://a/feed","deleted":false,"changed":100,"devices":["phone","laptop"]},{"url":"https://b/feed","deleted":true,"changed":200,"devices":[]}],
+"actions":[
+{"action":"play","custom":"x","device":"phone","episode":"https://a/1.mp3","guid":"g1","podcast":"https://a/feed","position":60,"started":0,"timestamp":"2023-11-14T22:13:20Z","total":600,"uploaded":"2023-11-14T22:15:00Z"},
+{"action":"download","device":null,"episode":"https://b/1.mp3","podcast":"https://b/feed","timestamp":"2023-11-14T22:16:40Z","uploaded":"2023-11-14T22:18:20Z"}
+]}
