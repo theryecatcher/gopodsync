@@ -3,6 +3,7 @@ package subs
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 )
 
@@ -351,6 +352,41 @@ func (s *Store) ListActivity(ctx context.Context, userID int64) ([]Activity, err
 			return nil, err
 		}
 		out = append(out, a)
+	}
+	return out, rows.Err()
+}
+
+// SubscriptionDevices is a subscription with the devices it is active on.
+type SubscriptionDevices struct {
+	Subscription
+	Devices []string
+}
+
+// AllSubscriptions returns every subscription of the user, deleted ones
+// included, sorted by URL for a stable export.
+func (s *Store) AllSubscriptions(ctx context.Context, userID int64) ([]SubscriptionDevices, error) {
+	rows, err := s.db.R.QueryContext(ctx, `SELECT s.id, s.url, s.deleted, s.changed, COALESCE(json_group_array(d.deviceid ORDER BY d.id) FILTER (WHERE d.id IS NOT NULL), '[]')
+		FROM subscriptions s
+			LEFT JOIN device_subscriptions ds ON ds.subscription = s.id AND ds.deleted = 0
+			LEFT JOIN devices d ON d.id = ds.device
+		WHERE s.user = ?
+		GROUP BY s.id
+		ORDER BY s.url`, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []SubscriptionDevices
+	for rows.Next() {
+		var sd SubscriptionDevices
+		var devs string
+		if err := rows.Scan(&sd.ID, &sd.URL, &sd.Deleted, &sd.Changed, &devs); err != nil {
+			return nil, err
+		}
+		if err := json.Unmarshal([]byte(devs), &sd.Devices); err != nil {
+			return nil, err
+		}
+		out = append(out, sd)
 	}
 	return out, rows.Err()
 }
