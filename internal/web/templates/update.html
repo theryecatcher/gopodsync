@@ -1,0 +1,11 @@
+{{define "content"}}
+<p class="center"><a href="{{.Base}}subscriptions" class="btn sm" aria-label="Go back">&larr; Back</a></p>
+<form method="post" action="{{.Base}}update/run" class="center">
+	<input type="hidden" name="csrf" value="{{.CSRF}}">
+	<button type="submit" class="btn">Update all feeds now</button>
+</form>
+<div id="update-status" class="center" data-url="{{.Base}}update/status">
+	<p class="help">Loading status…</p>
+</div>
+<script src="{{.Base}}static/update.js"></script>
+{{end}}

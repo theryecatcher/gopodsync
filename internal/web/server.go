@@ -2,6 +2,7 @@
 package web
 
 import (
+	"context"
 	"embed"
 	"errors"
 	"html/template"
@@ -32,6 +33,8 @@ type Server struct {
 	auth    *auth.Resolver
 	subs    *subs.Store
 	feeds   FeedQueue
+	runner  FeedRunner
+	bgCtx   context.Context
 	mux     *http.ServeMux
 	base    string
 	pages   map[string]*template.Template
@@ -50,7 +53,8 @@ func New(cfg *config.Config, d *db.DB, log *slog.Logger) *Server {
 	}
 	s := &Server{
 		cfg: cfg, db: d, log: log, api: api.New(cfg, d, log, rv), auth: rv,
-		subs: subs.NewStore(d, cfg.DeviceSyncDefault), feeds: noQueue{}, mux: http.NewServeMux(), base: basePath(cfg.BaseURL),
+		subs: subs.NewStore(d, cfg.DeviceSyncDefault), feeds: noQueue{}, bgCtx: context.Background(),
+		mux: http.NewServeMux(), base: basePath(cfg.BaseURL),
 	}
 	pages, err := parseTemplates()
 	if err != nil {
@@ -93,6 +97,9 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /feed", s.requireUser(s.feedPage))
 	s.mux.HandleFunc("GET /devices", s.requireUser(s.devicesPage))
 	s.mux.HandleFunc("POST /devices", s.requireUser(s.updateDevices))
+	s.mux.HandleFunc("GET /update", s.requireUser(s.updatePage))
+	s.mux.HandleFunc("POST /update/run", s.requireUser(s.runUpdate))
+	s.mux.HandleFunc("GET /update/status", s.requireUser(s.updateStatus))
 }
 
 // root strips the BASE_URL path, sends API paths to the API and the rest to the mux.
@@ -254,3 +261,7 @@ func (s *Server) API() *api.API { return s.api }
 
 // Users returns the user store.
 func (s *Server) Users() *auth.Users { return s.auth.Users }
+
+// SetBackground sets the context for work started by requests that outlives
+// them, such as a feed update run.
+func (s *Server) SetBackground(ctx context.Context) { s.bgCtx = ctx }
