@@ -27,7 +27,7 @@ func notImplemented(context.Context, []string) error { return errNotImplemented 
 func commands() []command {
 	return []command{
 		{"serve", "run the HTTP server", runServe},
-		{"update-feeds", "fetch all feeds that need an update", notImplemented},
+		{"update-feeds", "fetch all feeds that need an update", runUpdateFeeds},
 		{"export", "export a user as JSON", notImplemented},
 		{"import", "import OPML or JSON into a user", notImplemented},
 		{"create-user", "create a user", runCreateUser},

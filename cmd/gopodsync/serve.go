@@ -13,6 +13,7 @@ import (
 	"github.com/theryecatcher/gopodsync/internal/buildinfo"
 	"github.com/theryecatcher/gopodsync/internal/config"
 	"github.com/theryecatcher/gopodsync/internal/db"
+	"github.com/theryecatcher/gopodsync/internal/feed"
 	"github.com/theryecatcher/gopodsync/internal/web"
 )
 
@@ -48,21 +49,28 @@ func runServe(ctx context.Context, _ []string) error {
 	}
 	defer d.Close()
 
+	var bg sync.WaitGroup
+	defer bg.Wait()
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
+	ws := web.New(cfg, d, log)
+	updater := newUpdater(cfg, d, log)
+	ws.SetFeedQueue(updater)
+	ws.SetFeedRunner(updater)
+	ws.SetBackground(ctx)
+	bg.Go(func() { updater.Run(ctx) })
+	bg.Go(func() { auth.NewSessions(d).RunSweeper(ctx, time.Hour, log) })
+
 	srv := &http.Server{
 		Addr:              cfg.Listen,
-		Handler:           web.New(cfg, d, log),
+		Handler:           ws,
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       60 * time.Second,
 		WriteTimeout:      120 * time.Second,
 		IdleTimeout:       120 * time.Second,
 		ErrorLog:          slog.NewLogLogger(log.Handler(), slog.LevelWarn),
 	}
-
-	var bg sync.WaitGroup
-	defer bg.Wait()
-	ctx, cancel := context.WithCancel(ctx)
-	defer cancel()
-	bg.Go(func() { auth.NewSessions(d).RunSweeper(ctx, time.Hour, log) })
 
 	errc := make(chan error, 1)
 	go func() {
@@ -86,4 +94,8 @@ func runServe(ctx context.Context, _ []string) error {
 		return err
 	}
 	return nil
+}
+
+func newUpdater(cfg *config.Config, d *db.DB, log *slog.Logger) *feed.Updater {
+	return feed.NewUpdater(feed.NewStore(d), feed.NewFetcher(cfg.AllowPrivateFeeds), cfg.FeedWorkers, cfg.FeedUpdateInterval, log)
 }
