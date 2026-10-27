@@ -1,0 +1,146 @@
+package feed
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"time"
+
+	"github.com/theryecatcher/gopodsync/internal/db"
+)
+
+// Store persists fetched feeds.
+type Store struct {
+	db  *db.DB
+	now func() time.Time
+}
+
+// NewStore returns a feed store.
+func NewStore(d *db.DB) *Store { return &Store{db: d, now: time.Now} }
+
+// Known is what the store remembers about a feed between fetches.
+type Known struct {
+	ETag         string
+	LastModified string
+}
+
+// Known returns the validators of the last fetch of url.
+func (s *Store) Known(ctx context.Context, url string) (Known, error) {
+	var k Known
+	err := s.db.R.QueryRowContext(ctx, "SELECT COALESCE(etag, ''), COALESCE(last_modified, '') FROM feeds WHERE url = ?", url).
+		Scan(&k.ETag, &k.LastModified)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Known{}, nil
+	}
+	return k, err
+}
+
+// Sync records the outcome of fetching url. On success the feed metadata and
+// episodes are upserted, subscriptions to url are linked to the feed, and
+// actions are linked to episodes by media URL. A failed fetch only records
+// the error and the attempt time, keeping what was known before.
+func (s *Store) Sync(ctx context.Context, url string, res *Result, f *Feed, fetchErr error) error {
+	now := s.now().Unix()
+	return s.db.Tx(ctx, func(tx *sql.Tx) error {
+		var id int64
+		err := tx.QueryRowContext(ctx, `INSERT INTO feeds (url, last_fetch) VALUES (?, ?)
+			ON CONFLICT (url) DO UPDATE SET last_fetch = excluded.last_fetch
+			RETURNING id`, url, now).Scan(&id)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, "UPDATE subscriptions SET feed = ? WHERE url = ? AND feed IS NOT ?", id, url, id); err != nil {
+			return err
+		}
+
+		switch {
+		case fetchErr != nil:
+			_, err = tx.ExecContext(ctx, "UPDATE feeds SET last_error = ? WHERE id = ?", fetchErr.Error(), id)
+			return err
+		case res.NotModified:
+			_, err = tx.ExecContext(ctx, "UPDATE feeds SET last_error = NULL WHERE id = ?", id)
+			return err
+		}
+
+		_, err = tx.ExecContext(ctx, `UPDATE feeds SET guid = ?, title = ?, description = ?, website = ?, image_url = ?,
+				language = ?, pubdate = ?, etag = ?, last_modified = ?, last_error = NULL
+			WHERE id = ?`,
+			nullStr(f.GUID), nullStr(f.Title), nullStr(f.Description), nullStr(f.Website), nullStr(f.ImageURL),
+			nullStr(f.Language), nullTime(f.PubDate), nullStr(res.ETag), nullStr(res.LastModified), id)
+		if err != nil {
+			return err
+		}
+		for _, e := range f.Episodes {
+			_, err := tx.ExecContext(ctx, `INSERT INTO episodes (feed, media_url, guid, url, title, description, image_url, duration, pubdate)
+				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+				ON CONFLICT (feed, media_url) DO UPDATE SET guid = excluded.guid, url = excluded.url, title = excluded.title,
+					description = excluded.description, image_url = excluded.image_url, duration = excluded.duration,
+					pubdate = excluded.pubdate`,
+				id, e.MediaURL, nullStr(e.GUID), nullStr(e.URL), nullStr(e.Title), nullStr(e.Description), nullStr(e.ImageURL),
+				nullInt(int64(e.Duration)), nullTime(e.PubDate))
+			if err != nil {
+				return err
+			}
+		}
+		_, err = tx.ExecContext(ctx, `UPDATE episode_actions SET episode = e.id
+			FROM episodes e
+			WHERE e.feed = ? AND episode_actions.episode_url = e.media_url AND episode_actions.episode IS NULL`, id)
+		return err
+	})
+}
+
+// NeedsUpdate returns active subscription URLs whose feed was never fetched,
+// or that got a new subscription or a download or new action since the last
+// fetch. Clients download new episodes, so their actions drive refreshes.
+func (s *Store) NeedsUpdate(ctx context.Context) ([]string, error) {
+	rows, err := s.db.R.QueryContext(ctx, `SELECT DISTINCT s.url
+		FROM subscriptions s LEFT JOIN feeds f ON f.url = s.url
+		WHERE s.deleted = 0 AND (
+			f.last_fetch IS NULL
+			OR s.changed > f.last_fetch
+			OR EXISTS (SELECT 1 FROM episode_actions a
+				WHERE a.subscription = s.id AND a.action IN ('download', 'new') AND a.uploaded > f.last_fetch)
+		)
+		ORDER BY s.url`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var u string
+		if err := rows.Scan(&u); err != nil {
+			return nil, err
+		}
+		out = append(out, u)
+	}
+	return out, rows.Err()
+}
+
+// SubscriptionURL returns the URL of a subscription.
+func (s *Store) SubscriptionURL(ctx context.Context, subID int64) (string, error) {
+	var u string
+	err := s.db.R.QueryRowContext(ctx, "SELECT url FROM subscriptions WHERE id = ?", subID).Scan(&u)
+	return u, err
+}
+
+func nullStr(s string) any {
+	if s == "" {
+		return nil
+	}
+	return s
+}
+
+func nullInt(n int64) any {
+	if n == 0 {
+		return nil
+	}
+	return n
+}
+
+func nullTime(t time.Time) any {
+	if t.IsZero() {
+		return nil
+	}
+	return t.Unix()
+}
