@@ -36,7 +36,19 @@ func ValidAction(a string) bool {
 // name. Podcasts the user does not know yet become subscriptions on the
 // action's device and its sync group, or on all devices.
 func (s *Store) AddActions(ctx context.Context, userID int64, actions []Action) error {
-	return s.db.Tx(ctx, func(tx *sql.Tx) error {
+	_, err := s.addActions(ctx, userID, actions, false)
+	return err
+}
+
+// ImportActions is AddActions skipping actions already stored with the same
+// episode, action, timestamp and device. It returns how many were added.
+func (s *Store) ImportActions(ctx context.Context, userID int64, actions []Action) (int, error) {
+	return s.addActions(ctx, userID, actions, true)
+}
+
+func (s *Store) addActions(ctx context.Context, userID int64, actions []Action, dedupe bool) (int, error) {
+	added := 0
+	err := s.db.Tx(ctx, func(tx *sql.Tx) error {
 		type key struct {
 			podcast string
 			device  int64
@@ -73,6 +85,19 @@ func (s *Store) AddActions(ctx context.Context, userID int64, actions []Action) 
 				subIDs[k] = subID
 			}
 
+			if dedupe {
+				var dup int
+				err := tx.QueryRowContext(ctx, `SELECT count(*) FROM episode_actions
+					WHERE user = ? AND episode_url = ? AND timestamp = ? AND action = ? AND device IS ?`,
+					userID, a.Episode, a.Timestamp, a.Action, nullID(a.DeviceID)).Scan(&dup)
+				if err != nil {
+					return err
+				}
+				if dup > 0 {
+					continue
+				}
+			}
+
 			var data any
 			if len(a.Data) > 0 && string(a.Data) != "{}" {
 				data = string(a.Data)
@@ -94,9 +119,11 @@ func (s *Store) AddActions(ctx context.Context, userID int64, actions []Action) 
 			if err != nil {
 				return err
 			}
+			added++
 		}
 		return nil
 	})
+	return added, err
 }
 
 // ActionFilter narrows ListActions.

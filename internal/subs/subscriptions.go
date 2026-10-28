@@ -390,3 +390,11 @@ func (s *Store) AllSubscriptions(ctx context.Context, userID int64) ([]Subscript
 	}
 	return out, rows.Err()
 }
+
+// RememberDeleted records a dropped subscription so that importing its
+// history does not resubscribe it. Existing subscriptions are left alone.
+func (s *Store) RememberDeleted(ctx context.Context, userID int64, url string, changed int64) error {
+	_, err := s.db.W.ExecContext(ctx, `INSERT INTO subscriptions (user, url, deleted, changed) VALUES (?, ?, 1, ?)
+		ON CONFLICT (user, url) DO NOTHING`, userID, url, changed)
+	return err
+}
