@@ -29,7 +29,7 @@ func commands() []command {
 		{"serve", "run the HTTP server", runServe},
 		{"update-feeds", "fetch all feeds that need an update", runUpdateFeeds},
 		{"export", "export a user as JSON", runExport},
-		{"import", "import OPML or JSON into a user", notImplemented},
+		{"import", "import OPML or JSON into a user", runImport},
 		{"create-user", "create a user", runCreateUser},
 		{"compact", "remove superseded play actions", notImplemented},
 		{"healthcheck", "probe the local server", runHealthcheck},
