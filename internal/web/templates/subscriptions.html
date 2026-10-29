@@ -3,6 +3,7 @@
 	<ul>
 		<li><a href="{{.Base}}" class="btn sm" aria-label="Go back">&larr; Back</a></li>
 		<li><a href="{{.Base}}subscriptions/{{.User.Name}}.opml" class="btn sm">OPML</a></li>
+		<li><a href="{{.Base}}export.json" class="btn sm">Export everything</a></li>
 		{{if .Data.CanUpdate}}<li><a href="{{.Base}}update" class="btn sm">Update all feeds</a></li>{{end}}
 	</ul>
 </nav>
@@ -13,6 +14,19 @@
 		<legend>Subscribe to a new podcast</legend>
 		<p class="center help">Enter the RSS feed URL of the podcast:</p>
 		<p class="center"><input type="url" name="feed_url" class="url" placeholder="https://example.com/feed.xml" required> <button type="submit" name="do" value="subscribe" class="btn sm">Subscribe</button></p>
+	</fieldset>
+</form>
+
+<form method="post" action="{{.Base}}import" enctype="multipart/form-data">
+	<input type="hidden" name="csrf" value="{{.CSRF}}">
+	<fieldset>
+		<legend>Import</legend>
+		<p class="center help">OPML from any podcast app or service, or a gopodsync export.</p>
+		<p class="center">
+			<select name="type" aria-label="File type"><option value="opml">OPML</option><option value="json">gopodsync export</option></select>
+			<input type="file" name="file" required accept=".opml,.xml,.json">
+			<button type="submit" class="btn sm">Import</button>
+		</p>
 	</fieldset>
 </form>
 
