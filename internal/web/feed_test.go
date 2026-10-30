@@ -34,3 +34,12 @@ func TestFeedPage(t *testing.T) {
 		t.Errorf("other user's feed: %d", code)
 	}
 }
+
+func TestStatsPageEmpty(t *testing.T) {
+	s := newTestServer(t, nil)
+	b := loggedIn(t, s)
+	code, page := b.get("/stats")
+	if code != 200 || !strings.Contains(page, "This server") || !strings.Contains(page, "0 min") {
+		t.Fatalf("stats %d: %s", code, page)
+	}
+}

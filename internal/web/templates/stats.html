@@ -1,0 +1,65 @@
+{{define "content"}}
+{{$u := .Data.User}}
+<nav class="center"><ul><li><a href="{{.Base}}" class="btn sm" aria-label="Go back">&larr; Back</a></li></ul></nav>
+
+<h2>Your listening</h2>
+<dl class="stats">
+	<dt>Subscriptions</dt><dd>{{$u.ActiveSubscriptions}} active, {{$u.TotalSubscriptions}} ever</dd>
+	<dt>Episodes known</dt><dd>{{$u.Episodes}}</dd>
+	<dt>Episodes completed</dt><dd>{{$u.Completed}}</dd>
+	<dt>Listening time</dt><dd>{{hours $u.ListenedSeconds}}</dd>
+</dl>
+
+<h3>Last 12 months</h3>
+<table class="bars">
+	<tbody>
+	{{range $u.Months}}
+		<tr>
+			<th scope="row">{{.Month.Format "Jan 2006"}}</th>
+			<td><meter min="0" max="100" value="{{.Percent}}"></meter></td>
+			<td>{{hours .Seconds}}</td>
+		</tr>
+	{{end}}
+	</tbody>
+</table>
+
+{{if $u.TopByPlays}}
+<h3>Most played</h3>
+<table>
+	<thead><tr><th scope="col">Podcast</th><th scope="col">Episodes played</th><th scope="col">Time</th></tr></thead>
+	<tbody>
+	{{range $u.TopByPlays}}<tr><th scope="row"><a href="{{$.Base}}feed?id={{.SubscriptionID}}">{{.Title}}</a></th><td>{{.Plays}}</td><td>{{hours .Seconds}}</td></tr>{{end}}
+	</tbody>
+</table>
+
+<h3>Most listened</h3>
+<table>
+	<thead><tr><th scope="col">Podcast</th><th scope="col">Time</th><th scope="col">Episodes played</th></tr></thead>
+	<tbody>
+	{{range $u.TopByTime}}<tr><th scope="row"><a href="{{$.Base}}feed?id={{.SubscriptionID}}">{{.Title}}</a></th><td>{{hours .Seconds}}</td><td>{{.Plays}}</td></tr>{{end}}
+	</tbody>
+</table>
+{{end}}
+
+{{if $u.Devices}}
+<h3>Devices</h3>
+<table>
+	<thead><tr><th scope="col">Device</th><th scope="col">Last seen</th><th scope="col">Actions</th></tr></thead>
+	<tbody>
+	{{range $u.Devices}}<tr><th scope="row">{{.Name}}</th><td>{{if .LastSeen.IsZero}}never{{else}}{{relativeDate .LastSeen}}{{end}}</td><td>{{.Actions}}</td></tr>{{end}}
+	</tbody>
+</table>
+{{end}}
+
+{{with .Data.Instance}}
+<h2>This server</h2>
+<dl class="stats">
+	<dt>Users</dt><dd>{{.Users}}</dd>
+	<dt>Feeds</dt><dd>{{.Feeds}}</dd>
+	<dt>Episodes</dt><dd>{{.Episodes}}</dd>
+	<dt>Episode actions</dt><dd>{{.Actions}}</dd>
+	<dt>Database size</dt><dd>{{megabytes .DBBytes}}</dd>
+	<dt>Last feed fetch</dt><dd>{{if .LastFetch.IsZero}}never{{else}}{{relativeDate .LastFetch}} ago{{end}}</dd>
+</dl>
+{{end}}
+{{end}}

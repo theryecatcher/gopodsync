@@ -109,7 +109,20 @@ func episodeTitle(title, mediaURL string) string {
 	return mediaURL
 }
 
+// hours renders seconds as hours and minutes.
+func hours(sec int64) string {
+	if sec < 60 {
+		return "0 min"
+	}
+	if sec < 3600 {
+		return fmt.Sprintf("%d min", sec/60)
+	}
+	return fmt.Sprintf("%d h %02d min", sec/3600, sec%3600/60)
+}
+
 var funcs = template.FuncMap{
+	"hours":             hours,
+	"megabytes":         func(b int64) string { return fmt.Sprintf("%.1f MB", float64(b)/(1<<20)) },
 	"episodeTitle":      episodeTitle,
 	"sub":               func(a, b int64) int64 { return max(0, a-b) },
 	"formatDescription": formatDescription,

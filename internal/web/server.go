@@ -102,6 +102,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /update/status", s.requireUser(s.updateStatus))
 	s.mux.HandleFunc("GET /export.json", s.requireUser(s.exportJSON))
 	s.mux.HandleFunc("POST /import", s.requireUser(s.importFile))
+	s.mux.HandleFunc("GET /stats", s.requireUser(s.statsPage))
 }
 
 // root strips the BASE_URL path, sends API paths to the API and the rest to the mux.
