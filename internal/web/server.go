@@ -8,7 +8,6 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
-	"net/url"
 	"strings"
 	"time"
 
@@ -52,7 +51,7 @@ func New(cfg *config.Config, d *db.DB, log *slog.Logger) *Server {
 	s := &Server{
 		cfg: cfg, db: d, log: log, api: api.New(cfg, d, log, rv), auth: rv,
 		subs: subs.NewStore(d, cfg.DeviceSyncDefault), feeds: noQueue{},
-		mux: http.NewServeMux(), base: basePath(cfg.BaseURL),
+		mux: http.NewServeMux(), base: cfg.BasePath(),
 	}
 	pages, err := parseTemplates()
 	if err != nil {
@@ -136,14 +135,6 @@ func (s *Server) root(w http.ResponseWriter, r *http.Request) {
 		reqinfo.SetRoute(r, pattern)
 	}
 	s.web.ServeHTTP(w, r2)
-}
-
-func basePath(baseURL string) string {
-	u, err := url.Parse(baseURL)
-	if baseURL == "" || err != nil || u.Path == "" {
-		return "/"
-	}
-	return u.Path
 }
 
 func (s *Server) healthz(w http.ResponseWriter, r *http.Request) {

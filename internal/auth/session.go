@@ -221,12 +221,12 @@ func (s *Sessions) RunSweeper(ctx context.Context, interval time.Duration, log *
 	}
 }
 
-// SetCookie sends the session cookie for sess.
-func SetCookie(w http.ResponseWriter, sess *Session, secure bool) {
+// SetCookie sends the session cookie for sess, scoped to path.
+func SetCookie(w http.ResponseWriter, sess *Session, path string, secure bool) {
 	http.SetCookie(w, &http.Cookie{
 		Name:     CookieName,
 		Value:    sess.ID,
-		Path:     "/",
+		Path:     path,
 		Expires:  sess.Expires,
 		HttpOnly: true,
 		Secure:   secure,
@@ -234,12 +234,12 @@ func SetCookie(w http.ResponseWriter, sess *Session, secure bool) {
 	})
 }
 
-// ClearCookie removes the session cookie.
-func ClearCookie(w http.ResponseWriter, secure bool) {
+// ClearCookie removes the session cookie set on path.
+func ClearCookie(w http.ResponseWriter, path string, secure bool) {
 	http.SetCookie(w, &http.Cookie{
 		Name:     CookieName,
 		Value:    "",
-		Path:     "/",
+		Path:     path,
 		MaxAge:   -1,
 		HttpOnly: true,
 		Secure:   secure,

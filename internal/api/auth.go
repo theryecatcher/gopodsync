@@ -36,7 +36,7 @@ func (a *API) login(w http.ResponseWriter, r *http.Request, rt Route) error {
 	if err != nil {
 		return err
 	}
-	auth.SetCookie(w, sess, a.cfg.SecureCookies(r))
+	auth.SetCookie(w, sess, a.cfg.BasePath(), a.cfg.SecureCookies(r))
 	WriteJSON(w, http.StatusOK, &Error{Code: http.StatusOK, Message: "Logged in!"})
 	return nil
 }
@@ -47,7 +47,7 @@ func (a *API) logout(w http.ResponseWriter, r *http.Request) error {
 			return err
 		}
 	}
-	auth.ClearCookie(w, a.cfg.SecureCookies(r))
+	auth.ClearCookie(w, a.cfg.BasePath(), a.cfg.SecureCookies(r))
 	WriteJSON(w, http.StatusOK, &Error{Code: http.StatusOK, Message: "Logged out"})
 	return nil
 }

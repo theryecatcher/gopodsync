@@ -58,7 +58,7 @@ func TestOverrides(t *testing.T) {
 	if c.DBFile != "/srv/data.sqlite" {
 		t.Errorf("DBFile = %q", c.DBFile)
 	}
-	if c.BaseURL != "https://pod.example.org/sync/" || !c.SecureCookies(httptest.NewRequest("GET", "/", nil)) {
+	if c.BaseURL != "https://pod.example.org/sync/" || c.BasePath() != "/sync/" || !c.SecureCookies(httptest.NewRequest("GET", "/", nil)) {
 		t.Errorf("BaseURL = %q", c.BaseURL)
 	}
 	if !c.EnableSubscriptions || c.DeviceSyncDefault {

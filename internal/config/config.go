@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -189,6 +190,15 @@ func (c *Config) ResolveBaseURL(r *http.Request) string {
 		}
 	}
 	return scheme + "://" + host + "/"
+}
+
+// BasePath is the path part of BASE_URL, "/" when unset.
+func (c *Config) BasePath() string {
+	u, err := url.Parse(c.BaseURL)
+	if c.BaseURL == "" || err != nil || u.Path == "" {
+		return "/"
+	}
+	return u.Path
 }
 
 // SecureCookies reports whether cookies set on r should carry the Secure flag.

@@ -146,7 +146,7 @@ func (s *Server) withSession(next http.Handler) http.Handler {
 		}
 		if u != nil {
 			if sess.Refreshed {
-				auth.SetCookie(w, sess, s.cfg.SecureCookies(r))
+				auth.SetCookie(w, sess, s.base, s.cfg.SecureCookies(r))
 			}
 			ctx := context.WithValue(r.Context(), userKey, u)
 			ctx = context.WithValue(ctx, sessionKey, sess)

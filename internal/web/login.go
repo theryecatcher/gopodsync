@@ -45,7 +45,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 			s.fail(w, r, err)
 			return
 		}
-		auth.SetCookie(w, sess, s.cfg.SecureCookies(r))
+		auth.SetCookie(w, sess, s.base, s.cfg.SecureCookies(r))
 	} else if token != "" && r.PostFormValue("allow") == "" {
 		s.redirect(w, r, "")
 		return
@@ -74,6 +74,6 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	auth.ClearCookie(w, s.cfg.SecureCookies(r))
+	auth.ClearCookie(w, s.base, s.cfg.SecureCookies(r))
 	s.redirect(w, r, "")
 }

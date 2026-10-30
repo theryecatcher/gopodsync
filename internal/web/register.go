@@ -97,6 +97,6 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	auth.SetCookie(w, sess, s.cfg.SecureCookies(r))
+	auth.SetCookie(w, sess, s.base, s.cfg.SecureCookies(r))
 	s.redirect(w, r, "")
 }
