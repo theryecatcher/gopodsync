@@ -3,6 +3,7 @@ package web
 import (
 	"errors"
 	"net/http"
+	"net/url"
 
 	"github.com/theryecatcher/gopodsync/internal/api"
 	"github.com/theryecatcher/gopodsync/internal/auth"
@@ -46,12 +47,14 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		auth.SetCookie(w, sess, s.base, s.cfg.SecureCookies(r))
-	} else if token != "" && r.PostFormValue("allow") == "" {
-		s.redirect(w, r, "")
-		return
+		// Logging in is not consent: someone else may have started this flow
+		// and sent the link. Show the Allow screen first.
+		if token != "" {
+			s.redirect(w, r, "login?token="+url.QueryEscape(token))
+			return
+		}
 	}
-
-	if token == "" {
+	if token == "" || r.PostFormValue("allow") == "" {
 		s.redirect(w, r, "")
 		return
 	}

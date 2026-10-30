@@ -139,6 +139,20 @@ func TestLoginFlowNeedsConsent(t *testing.T) {
 	if poll := pollStatus(t, b.srv.URL, token); poll != 200 {
 		t.Fatalf("poll after allow: %d", poll)
 	}
+	// Logged out, the password form must still lead to the consent step.
+	resp, _ = http.Post(b.srv.URL+"/index.php/login/v2", "", nil)
+	body, _ = io.ReadAll(resp.Body)
+	resp.Body.Close()
+	token = regexp.MustCompile(`"token": "([0-9a-f]+)"`).FindStringSubmatch(string(body))[1]
+	b.get("/")
+	b.post("/logout", url.Values{})
+	b.get("/login?token=" + token)
+	if _, page := b.post("/login", url.Values{"login": {"alice"}, "password": {"longenough"}, "token": {token}}); !strings.Contains(page, "Allow") {
+		t.Fatalf("no consent after password login: %s", page)
+	}
+	if poll := pollStatus(t, b.srv.URL, token); poll != 404 {
+		t.Fatalf("logged out flow completed without consent: %d", poll)
+	}
 }
 
 func pollStatus(t *testing.T, base, token string) int {
