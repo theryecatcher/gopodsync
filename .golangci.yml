@@ -22,6 +22,7 @@ linters:
         - (*os.File).Close
         - os.Remove
         - (*database/sql.Rows).Close
+        - (*database/sql.Stmt).Close
         - (*database/sql.Tx).Rollback
         - (*encoding/json.Encoder).Encode
         - (*github.com/theryecatcher/gopodsync/internal/db.DB).Close

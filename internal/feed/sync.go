@@ -70,13 +70,17 @@ func (s *Store) Sync(ctx context.Context, url string, res *Result, f *Feed, fetc
 		if err != nil {
 			return err
 		}
+		upsert, err := tx.PrepareContext(ctx, `INSERT INTO episodes (feed, media_url, guid, url, title, description, image_url, duration, pubdate)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+			ON CONFLICT (feed, media_url) DO UPDATE SET guid = excluded.guid, url = excluded.url, title = excluded.title,
+				description = excluded.description, image_url = excluded.image_url, duration = excluded.duration,
+				pubdate = excluded.pubdate`)
+		if err != nil {
+			return err
+		}
+		defer upsert.Close()
 		for _, e := range f.Episodes {
-			_, err := tx.ExecContext(ctx, `INSERT INTO episodes (feed, media_url, guid, url, title, description, image_url, duration, pubdate)
-				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-				ON CONFLICT (feed, media_url) DO UPDATE SET guid = excluded.guid, url = excluded.url, title = excluded.title,
-					description = excluded.description, image_url = excluded.image_url, duration = excluded.duration,
-					pubdate = excluded.pubdate`,
-				id, e.MediaURL, nullStr(e.GUID), nullStr(e.URL), nullStr(e.Title), nullStr(e.Description), nullStr(e.ImageURL),
+			_, err := upsert.ExecContext(ctx, id, e.MediaURL, nullStr(e.GUID), nullStr(e.URL), nullStr(e.Title), nullStr(e.Description), nullStr(e.ImageURL),
 				nullInt(int64(e.Duration)), nullTime(e.PubDate))
 			if err != nil {
 				return err
@@ -89,19 +93,24 @@ func (s *Store) Sync(ctx context.Context, url string, res *Result, f *Feed, fetc
 	})
 }
 
+// RetryAfter is how long a failed feed waits before it is fetched again.
+const RetryAfter = 6 * time.Hour
+
 // NeedsUpdate returns active subscription URLs whose feed was never fetched,
-// or that got a new subscription or a download or new action since the last
-// fetch. Clients download new episodes, so their actions drive refreshes.
+// that got a new subscription or a download or new action since the last
+// fetch, or whose last fetch failed more than RetryAfter ago. Clients
+// download new episodes, so their actions drive refreshes.
 func (s *Store) NeedsUpdate(ctx context.Context) ([]string, error) {
 	rows, err := s.db.R.QueryContext(ctx, `SELECT DISTINCT s.url
 		FROM subscriptions s LEFT JOIN feeds f ON f.url = s.url
 		WHERE s.deleted = 0 AND (
 			f.last_fetch IS NULL
 			OR s.changed > f.last_fetch
+			OR (f.last_error IS NOT NULL AND f.last_fetch <= ?)
 			OR EXISTS (SELECT 1 FROM episode_actions a
 				WHERE a.subscription = s.id AND a.action IN ('download', 'new') AND a.uploaded > f.last_fetch)
 		)
-		ORDER BY s.url`)
+		ORDER BY s.url`, s.now().Add(-RetryAfter).Unix())
 	if err != nil {
 		return nil, err
 	}

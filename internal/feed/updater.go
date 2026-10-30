@@ -23,14 +23,15 @@ type Observer interface {
 	FeedRunFinished(t time.Time)
 }
 
-// Status describes the current or last run.
+// Status describes the current or last run. It holds counts only: feed
+// URLs can carry private tokens and the status is shown to every user.
 type Status struct {
-	Running bool      `json:"running"`
-	Total   int       `json:"total"`
-	Done    int       `json:"done"`
-	Current []string  `json:"current"`
-	LastRun time.Time `json:"last_run"`
-	Errors  int       `json:"errors"`
+	Running  bool      `json:"running"`
+	Total    int       `json:"total"`
+	Done     int       `json:"done"`
+	Fetching int       `json:"fetching"`
+	LastRun  time.Time `json:"last_run"`
+	Errors   int       `json:"errors"`
 }
 
 // Updater fetches feeds that need it, on a schedule and on demand.
@@ -42,7 +43,8 @@ type Updater struct {
 	log      *slog.Logger
 	observer Observer
 
-	queue chan string
+	queue   chan string
+	trigger chan struct{}
 
 	mu      sync.Mutex
 	running bool
@@ -55,7 +57,7 @@ type Updater struct {
 func NewUpdater(store *Store, f Source, workers int, interval time.Duration, log *slog.Logger) *Updater {
 	return &Updater{
 		store: store, fetcher: f, workers: max(1, workers), interval: interval, log: log,
-		queue: make(chan string, 256), current: map[string]bool{},
+		queue: make(chan string, 1024), trigger: make(chan struct{}, 1), current: map[string]bool{},
 	}
 }
 
@@ -63,7 +65,8 @@ func NewUpdater(store *Store, f Source, workers int, interval time.Duration, log
 func (u *Updater) SetObserver(o Observer) { u.observer = o }
 
 // Enqueue schedules a fetch of one subscription's feed. It never blocks;
-// a full queue drops the request and the next scheduled run picks it up.
+// when the queue is full, as after a large import, a full run is triggered
+// instead, which fetches every feed not fetched yet.
 func (u *Updater) Enqueue(subID int64) {
 	url, err := u.store.SubscriptionURL(context.Background(), subID)
 	if err != nil {
@@ -73,10 +76,20 @@ func (u *Updater) Enqueue(subID int64) {
 	select {
 	case u.queue <- url:
 	default:
+		u.Trigger()
 	}
 }
 
-// Run serves the queue and the schedule until ctx is done.
+// Trigger asks Run to start a full run soon. It never blocks.
+func (u *Updater) Trigger() {
+	select {
+	case u.trigger <- struct{}{}:
+	default:
+	}
+}
+
+// Run serves the queue, triggers and the schedule until ctx is done, and
+// waits for a run in progress before returning.
 func (u *Updater) Run(ctx context.Context) {
 	var tick <-chan time.Time
 	if u.interval > 0 {
@@ -84,16 +97,26 @@ func (u *Updater) Run(ctx context.Context) {
 		defer t.Stop()
 		tick = t.C
 	}
+	var runs sync.WaitGroup
+	defer runs.Wait()
+	start := func() {
+		// Full runs go in the background so enqueued feeds are not held up.
+		runs.Go(func() {
+			if _, err := u.RunAll(ctx); err != nil && !errors.Is(err, ErrRunning) && ctx.Err() == nil {
+				u.log.Error("feed update failed", "err", err)
+			}
+		})
+	}
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case url := <-u.queue:
-			u.fetchOne(ctx, url)
+			u.fetchOne(ctx, url, false)
+		case <-u.trigger:
+			start()
 		case <-tick:
-			if _, err := u.RunAll(ctx); err != nil && !errors.Is(err, ErrRunning) {
-				u.log.Error("feed update failed", "err", err)
-			}
+			start()
 		}
 	}
 }
@@ -149,7 +172,7 @@ func (u *Updater) RunAll(ctx context.Context) (int, error) {
 					if ctx.Err() != nil {
 						return
 					}
-					u.fetchOne(ctx, url)
+					u.fetchOne(ctx, url, true)
 				}
 			}
 		})
@@ -168,9 +191,14 @@ func (u *Updater) RunAll(ctx context.Context) (int, error) {
 	return u.status.Errors, ctx.Err()
 }
 
-func (u *Updater) fetchOne(ctx context.Context, url string) {
+// fetchOne fetches url unless it is already in flight. Only fetches that
+// belong to the run count towards its status.
+func (u *Updater) fetchOne(ctx context.Context, url string, inRun bool) {
 	u.mu.Lock()
 	if u.current[url] {
+		if inRun {
+			u.status.Done++
+		}
 		u.mu.Unlock()
 		return
 	}
@@ -188,7 +216,7 @@ func (u *Updater) fetchOne(ctx context.Context, url string) {
 
 	u.mu.Lock()
 	delete(u.current, url)
-	if u.status.Running {
+	if inRun {
 		u.status.Done++
 		if err != nil {
 			u.status.Errors++
@@ -224,9 +252,6 @@ func (u *Updater) Status() Status {
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	st := u.status
-	st.Current = make([]string, 0, len(u.current))
-	for url := range u.current {
-		st.Current = append(st.Current, url)
-	}
+	st.Fetching = len(u.current)
 	return st
 }

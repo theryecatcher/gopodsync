@@ -1,7 +1,6 @@
 package web
 
 import (
-	"context"
 	"net/url"
 	"strings"
 	"testing"
@@ -11,8 +10,8 @@ import (
 
 type fakeRunner struct{ runs chan struct{} }
 
-func (f *fakeRunner) RunAll(context.Context) (int, error) { f.runs <- struct{}{}; return 0, nil }
-func (f *fakeRunner) Status() feed.Status                 { return feed.Status{Total: 3, Done: 1, Current: []string{}} }
+func (f *fakeRunner) Trigger()            { f.runs <- struct{}{} }
+func (f *fakeRunner) Status() feed.Status { return feed.Status{Total: 3, Done: 1} }
 
 func TestUpdatePage(t *testing.T) {
 	s := newTestServer(t, nil)
@@ -30,5 +29,12 @@ func TestUpdatePage(t *testing.T) {
 	s.cfg.DisableUserMetadataUpdate = true
 	if code, _ := b.get("/update"); code != 403 {
 		t.Errorf("disabled update page: %d", code)
+	}
+	if code, _ := b.get("/update/status"); code != 403 {
+		t.Errorf("disabled status: %d", code)
+	}
+	b.get("/subscriptions")
+	if code, _ := b.post("/update/run", url.Values{}); code != 403 || len(runner.runs) != 0 {
+		t.Errorf("disabled run: %d", code)
 	}
 }

@@ -58,7 +58,6 @@ func runServe(ctx context.Context, _ []string) error {
 	updater := newUpdater(cfg, d, log)
 	ws.SetFeedQueue(updater)
 	ws.SetFeedRunner(updater)
-	ws.SetBackground(ctx)
 	bg.Go(func() { updater.Run(ctx) })
 	bg.Go(func() { auth.NewSessions(d).RunSweeper(ctx, time.Hour, log) })
 

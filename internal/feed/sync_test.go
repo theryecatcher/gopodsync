@@ -126,6 +126,9 @@ func (f *fakeSource) Fetch(_ context.Context, url, _, _ string) (*Result, error)
 	if strings.Contains(url, "broken") {
 		return nil, errors.New("HTTP 404")
 	}
+	if strings.Contains(url, "garbage") {
+		return &Result{Body: []byte("<html>not a feed</html>"), ETag: `"g"`}, nil
+	}
 	return &Result{Body: f.body}, nil
 }
 
@@ -151,7 +154,7 @@ func TestUpdaterRunAll(t *testing.T) {
 	b, _ := json.Marshal(st)
 	var shape map[string]any
 	json.Unmarshal(b, &shape)
-	for _, k := range []string{"running", "total", "done", "current", "last_run", "errors"} {
+	for _, k := range []string{"running", "total", "done", "fetching", "last_run", "errors"} {
 		if _, ok := shape[k]; !ok {
 			t.Errorf("status lacks %s: %s", k, b)
 		}
@@ -161,5 +164,64 @@ func TestUpdaterRunAll(t *testing.T) {
 	}
 	if errs, _ := u.RunAll(ctx); errs != 0 || src.calls.Load() != 5 {
 		t.Errorf("second run refetched fresh feeds: calls %d", src.calls.Load())
+	}
+}
+
+func TestFailedFeedsRetryAfterBackoff(t *testing.T) {
+	ctx := context.Background()
+	d := dbtest.New(t)
+	d.W.Exec("INSERT INTO users (id, name, password, created) VALUES (1, 'a', 'x', 0)")
+	d.W.Exec("INSERT INTO subscriptions (id, user, url, changed) VALUES (1, 1, 'https://x.example/broken', 0), (2, 1, 'https://y.example/garbage', 0)")
+	store := NewStore(d)
+	now := time.Unix(1_800_000_000, 0)
+	store.now = func() time.Time { return now }
+	u := NewUpdater(store, &fakeSource{active: map[string]int{}}, 2, 0, slog.New(slog.NewTextHandler(io.Discard, nil)))
+
+	if errs, _ := u.RunAll(ctx); errs != 2 {
+		t.Fatalf("errors %d", errs)
+	}
+	if k, _ := store.Known(ctx, "https://y.example/garbage"); k.ETag != "" {
+		t.Error("etag stored for an unparsable body, the feed would 304 forever")
+	}
+	if got, _ := store.NeedsUpdate(ctx); len(got) != 0 {
+		t.Fatalf("retried before backoff: %v", got)
+	}
+	now = now.Add(RetryAfter)
+	if got, _ := store.NeedsUpdate(ctx); len(got) != 2 {
+		t.Fatalf("not retried after backoff: %v", got)
+	}
+}
+
+type blockingSource struct{ started chan struct{} }
+
+func (b *blockingSource) Fetch(ctx context.Context, _, _, _ string) (*Result, error) {
+	b.started <- struct{}{}
+	<-ctx.Done()
+	return nil, ctx.Err()
+}
+
+func TestRunAllCancelled(t *testing.T) {
+	d := dbtest.New(t)
+	d.W.Exec("INSERT INTO users (id, name, password, created) VALUES (1, 'a', 'x', 0)")
+	for i, h := range []string{"a", "b", "c"} {
+		d.W.Exec("INSERT INTO subscriptions (id, user, url, changed) VALUES (?, 1, ?, 0)", i+1, "https://"+h+".example/feed")
+	}
+	src := &blockingSource{started: make(chan struct{}, 3)}
+	u := NewUpdater(NewStore(d), src, 3, 0, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error)
+	go func() { _, err := u.RunAll(ctx); done <- err }()
+	<-src.started
+	cancel()
+	select {
+	case err := <-done:
+		if !errors.Is(err, context.Canceled) {
+			t.Errorf("err %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("RunAll did not return after cancel")
+	}
+	if u.Status().Running {
+		t.Error("still running")
 	}
 }

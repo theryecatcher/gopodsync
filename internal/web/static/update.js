@@ -20,9 +20,11 @@
 			bar.max = st.total || 1;
 			bar.value = st.done;
 			box.append(bar);
-			(st.current || []).forEach(function (url) {
-				box.append(text('p', url)).lastChild.className = 'help';
-			});
+			if (st.fetching) {
+				var note = text('p', st.fetching + ' fetching now');
+				note.className = 'help';
+				box.append(note);
+			}
 		} else if (st.last_run && st.last_run.indexOf('0001-') !== 0) {
 			box.append(text('p', 'Last run ' + new Date(st.last_run).toLocaleString() + ': ' +
 				st.done + ' feeds, ' + st.errors + ' errors.'));
