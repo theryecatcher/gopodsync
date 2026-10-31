@@ -14,9 +14,8 @@ import (
 const maxImport = 10 << 20
 
 func (s *Server) importFile(w http.ResponseWriter, r *http.Request) {
-	r.Body = http.MaxBytesReader(w, r.Body, maxImport)
-	f, _, err := r.FormFile("file")
-	if err != nil {
+	f, hdr, err := r.FormFile("file")
+	if err != nil || hdr.Size > maxImport {
 		s.setFlash(w, r, "Choose a file of at most 10 MB.", true)
 		s.redirect(w, r, "subscriptions")
 		return

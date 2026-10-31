@@ -3,7 +3,9 @@ package web
 import (
 	"bytes"
 	"mime/multipart"
+	"net/http"
 	"net/url"
+	"os"
 	"regexp"
 	"strings"
 	"testing"
@@ -63,5 +65,37 @@ func TestImportUpload(t *testing.T) {
 	_, page := b.get(resp.Header.Get("Location"))
 	if !strings.Contains(page, "Imported 2 subscriptions") || len(q.ids) != 2 {
 		t.Fatalf("import: %v %s", q.ids, page)
+	}
+}
+
+func TestUploadsOnlyOnImport(t *testing.T) {
+	tmp := t.TempDir()
+	t.Setenv("TMPDIR", tmp)
+	s := newTestServer(t, nil)
+	b := loggedIn(t, s)
+	b.get("/subscriptions")
+	token := csrfField.FindStringSubmatch(b.last)[1]
+
+	upload := func(path string, client *http.Client) int {
+		var body bytes.Buffer
+		mw := multipart.NewWriter(&body)
+		mw.WriteField("csrf", token)
+		mw.WriteField("type", "opml")
+		fw, _ := mw.CreateFormFile("file", "big.opml")
+		fw.Write(bytes.Repeat([]byte("x"), 3<<20))
+		mw.Close()
+		resp, err := client.Post(b.srv.URL+path, mw.FormDataContentType(), &body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		return resp.StatusCode
+	}
+	if code := upload("/login", http.DefaultClient); code != http.StatusUnsupportedMediaType {
+		t.Errorf("anonymous upload to /login: %d", code)
+	}
+	upload("/import", b.http)
+	if left, _ := os.ReadDir(tmp); len(left) != 0 {
+		t.Errorf("temporary upload files left behind: %d", len(left))
 	}
 }
