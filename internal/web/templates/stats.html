@@ -59,7 +59,7 @@
 	<dt>Episodes</dt><dd>{{.Episodes}}</dd>
 	<dt>Episode actions</dt><dd>{{.Actions}}</dd>
 	<dt>Database size</dt><dd>{{megabytes .DBBytes}}</dd>
-	<dt>Last feed fetch</dt><dd>{{if .LastFetch.IsZero}}never{{else}}{{relativeDate .LastFetch}} ago{{end}}</dd>
+	<dt>Last feed fetch</dt><dd>{{if .LastFetch.IsZero}}never{{else}}{{relativeDate .LastFetch}}{{end}}</dd>
 </dl>
 {{end}}
 {{end}}

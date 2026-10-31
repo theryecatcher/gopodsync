@@ -33,13 +33,13 @@ func TestFormatDuration(t *testing.T) {
 func TestRelativeDate(t *testing.T) {
 	now := time.Date(2026, 10, 16, 12, 0, 0, 0, time.UTC)
 	for d, want := range map[time.Duration]string{
-		10 * time.Second:     "1 minute",
-		5 * time.Minute:      "5 minutes",
-		90 * time.Minute:     "1 hour",
-		30 * time.Hour:       "1 day",
-		45 * 24 * time.Hour:  "1 month",
-		800 * 24 * time.Hour: "2 years",
-		-3 * time.Hour:       "3 hours",
+		10 * time.Second:     "1 minute ago",
+		5 * time.Minute:      "5 minutes ago",
+		90 * time.Minute:     "1 hour ago",
+		30 * time.Hour:       "1 day ago",
+		45 * 24 * time.Hour:  "1 month ago",
+		800 * 24 * time.Hour: "2 years ago",
+		-3 * time.Hour:       "3 hours from now",
 	} {
 		if got := relativeFrom(now, now.Add(-d)); got != want {
 			t.Errorf("%v ago = %q, want %q", d, got, want)

@@ -34,9 +34,11 @@
 			<th scope="row"><a href="{{.MediaURL}}" class="episode-link">{{episodeTitle .Title .MediaURL}}</a></th>
 			<td>{{if .PubDate}}<time datetime="{{isoDate (unix .PubDate)}}">{{(unix .PubDate).Format "02/01/2006"}}</time>{{end}}</td>
 			<td>
-			{{if .Position}}
+			{{if and .Position .Duration}}
 				<span class="progress">{{formatDuration .Position}} <progress max="{{.Duration}}" value="{{.Position}}"></progress> -{{formatDuration (sub .Duration .Position)}}</span>
-			{{else}}
+			{{else if .Position}}
+				<span class="progress">{{formatDuration .Position}}</span>
+			{{else if .Duration}}
 				<span class="duration">{{formatDuration .Duration}}</span>
 			{{end}}
 			</td>

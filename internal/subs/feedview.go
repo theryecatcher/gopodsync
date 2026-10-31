@@ -68,7 +68,10 @@ type LogEntry struct {
 	Position   int64
 }
 
-// ActionLog lists the actions of a subscription, newest first.
+// ActionLogLimit caps the action log; the player reports every 20 seconds.
+const ActionLogLimit = 500
+
+// ActionLog lists the newest actions of a subscription.
 func (s *Store) ActionLog(ctx context.Context, userID, subID int64) ([]LogEntry, error) {
 	rows, err := s.db.R.QueryContext(ctx, `SELECT a.action, COALESCE(d.caption, d.deviceid, ''), a.timestamp, a.episode_url,
 			COALESCE(e.title, ''), COALESCE(a.position, 0)
@@ -76,7 +79,8 @@ func (s *Store) ActionLog(ctx context.Context, userID, subID int64) ([]LogEntry,
 			LEFT JOIN devices d ON d.id = a.device
 			LEFT JOIN episodes e ON e.id = a.episode
 		WHERE a.user = ? AND a.subscription = ?
-		ORDER BY a.timestamp DESC, a.id DESC`, userID, subID)
+		ORDER BY a.timestamp DESC, a.id DESC
+		LIMIT ?`, userID, subID, ActionLogLimit)
 	if err != nil {
 		return nil, err
 	}

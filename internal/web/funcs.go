@@ -56,7 +56,7 @@ func formatDescription(s string) template.HTML {
 	return template.HTML(strings.ReplaceAll(b.String(), "\n", "<br>\n")) // #nosec G203 every piece is escaped above
 }
 
-// formatDuration renders seconds as M:SS or H:MM:SS.
+// formatDuration renders seconds as MM:SS or H:MM:SS, and 0:00 when unknown.
 func formatDuration(sec int64) string {
 	if sec <= 0 {
 		return "0:00"
@@ -68,16 +68,21 @@ func formatDuration(sec int64) string {
 	return fmt.Sprintf("%02d:%02d", m, s)
 }
 
-// relativeDate renders how long ago (or until) t is, in the largest unit.
+// relativeDate renders how long ago t is, in the largest unit.
 func relativeDate(t time.Time) string {
 	return relativeFrom(time.Now(), t)
 }
 
 func relativeFrom(now, t time.Time) string {
 	d := now.Sub(t)
+	suffix := " ago"
 	if d < 0 {
-		d = -d
+		d, suffix = -d, " from now"
 	}
+	return span(d) + suffix
+}
+
+func span(d time.Duration) string {
 	days := int(d.Hours() / 24)
 	plural := func(n int, unit string) string {
 		if n == 1 {

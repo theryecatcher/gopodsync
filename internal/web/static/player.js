@@ -3,10 +3,10 @@
  *
  * Plays an episode's audio directly from the podcast host and reports playback
  * position back to the sync server as gPodder "play" episode actions, so other
- * clients (AntennaPod, etc.) can resume where you left off and vice-versa.
+ * clients such as AntennaPod resume where you left off and the other way round.
  *
- * No new backend: it POSTs to the existing /api/2/episodes/current.json endpoint,
- * authenticated by the same session cookie used to view this page.
+ * It posts to /api/2/episodes/current.json, authenticated by the session
+ * cookie of this page.
  */
 (function () {
 	'use strict';
@@ -22,7 +22,7 @@
 	}
 
 	// Minimum gap between periodic position reports while playing. Each report is
-	// one row in episodes_actions, so this trades sync granularity against table
+	// one row in episode_actions, so this trades sync granularity against table
 	// growth. Pause / seek / end / page-unload always report regardless.
 	var REPORT_INTERVAL = 20000;
 
@@ -42,7 +42,7 @@
 			podcast:   current.podcast,
 			episode:   current.media,
 			action:    'play',
-			// gPodder expects "YYYY-MM-DDTHH:MM:SSZ"
+			// RFC 3339 without fractions
 			timestamp: new Date().toISOString().replace(/\.\d+Z$/, 'Z'),
 			started:   Math.floor(startedAt),
 			position:  position
@@ -118,7 +118,7 @@
 			startedAt = Math.floor(audio.currentTime || resume || 0);
 			setStatus('');
 			audio.play().catch(function () {
-				setStatus('Could not play — the host may block playback or serve http:// (mixed content).');
+				setStatus('Could not play. The host may block playback or serve http:// (mixed content).');
 			});
 		};
 
@@ -136,7 +136,7 @@
 	audio.addEventListener('seeked', function () { report(true); });
 	audio.addEventListener('ended',  function () { report(true); });
 	audio.addEventListener('error',  function () {
-		setStatus('Could not load — the host may block playback or serve http:// (mixed content).');
+		setStatus('Could not load. The host may block playback or serve http:// (mixed content).');
 	});
 
 	closeBtn.addEventListener('click', function () {

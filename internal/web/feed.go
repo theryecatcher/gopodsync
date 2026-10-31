@@ -31,7 +31,8 @@ func (s *Server) feedPage(w http.ResponseWriter, r *http.Request) {
 		s.render(w, r, http.StatusOK, "feed_actions", struct {
 			Subscription *subs.Subscription
 			Actions      []subs.LogEntry
-		}{sub, actions})
+			Limit        int
+		}{sub, actions, subs.ActionLogLimit})
 		return
 	}
 
