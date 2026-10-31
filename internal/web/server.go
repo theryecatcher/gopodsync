@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/theryecatcher/gopodsync/internal/api"
@@ -24,19 +25,23 @@ var staticFS embed.FS
 
 // Server is the root HTTP handler.
 type Server struct {
-	cfg     *config.Config
-	db      *db.DB
-	log     *slog.Logger
-	api     *api.API
-	auth    *auth.Resolver
-	subs    *subs.Store
-	feeds   FeedQueue
-	runner  FeedRunner
-	mux     *http.ServeMux
-	base    string
-	pages   map[string]*template.Template
-	web     http.Handler
-	handler http.Handler
+	cfg    *config.Config
+	db     *db.DB
+	log    *slog.Logger
+	api    *api.API
+	auth   *auth.Resolver
+	subs   *subs.Store
+	feeds  FeedQueue
+	runner FeedRunner
+
+	registrations *auth.RateLimiter
+	captchaMu     sync.Mutex
+	usedCaptchas  map[string]int64
+	mux           *http.ServeMux
+	base          string
+	pages         map[string]*template.Template
+	web           http.Handler
+	handler       http.Handler
 }
 
 // New builds the handler tree.
@@ -50,7 +55,7 @@ func New(cfg *config.Config, d *db.DB, log *slog.Logger) *Server {
 	}
 	s := &Server{
 		cfg: cfg, db: d, log: log, api: api.New(cfg, d, log, rv), auth: rv,
-		subs: subs.NewStore(d, cfg.DeviceSyncDefault), feeds: noQueue{},
+		subs: subs.NewStore(d, cfg.DeviceSyncDefault), feeds: noQueue{}, registrations: auth.NewRateLimiter(5, time.Hour),
 		mux: http.NewServeMux(), base: cfg.BasePath(),
 	}
 	pages, err := parseTemplates()

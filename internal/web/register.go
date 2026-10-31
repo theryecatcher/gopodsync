@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"math/big"
+	"net"
 	"net/http"
 	"strconv"
 	"strings"
@@ -50,13 +51,32 @@ func (s *Server) captchaMAC(answer, exp string) string {
 	return hex.EncodeToString(m.Sum(nil))
 }
 
+// checkCaptcha verifies an answer and burns the check value, so one solved
+// captcha cannot register several accounts.
 func (s *Server) checkCaptcha(answer, check string, now time.Time) bool {
 	exp, mac, ok := strings.Cut(check, ".")
 	n, err := strconv.ParseInt(exp, 10, 64)
 	if !ok || err != nil || now.Unix() > n {
 		return false
 	}
-	return hmac.Equal([]byte(mac), []byte(s.captchaMAC(strings.TrimSpace(answer), exp)))
+	if !hmac.Equal([]byte(mac), []byte(s.captchaMAC(strings.TrimSpace(answer), exp))) {
+		return false
+	}
+	s.captchaMu.Lock()
+	defer s.captchaMu.Unlock()
+	if s.usedCaptchas == nil {
+		s.usedCaptchas = map[string]int64{}
+	}
+	for k, e := range s.usedCaptchas {
+		if e < now.Unix() {
+			delete(s.usedCaptchas, k)
+		}
+	}
+	if _, used := s.usedCaptchas[check]; used {
+		return false
+	}
+	s.usedCaptchas[check] = n
+	return true
 }
 
 func (s *Server) registerPage(w http.ResponseWriter, r *http.Request) {
@@ -74,6 +94,12 @@ func (s *Server) renderRegister(w http.ResponseWriter, r *http.Request, status i
 
 func (s *Server) register(w http.ResponseWriter, r *http.Request) {
 	name := strings.TrimSpace(r.PostFormValue("login"))
+	ip, _, _ := net.SplitHostPort(r.RemoteAddr)
+	if !s.registrations.Allow(ip) {
+		s.renderError(w, r, http.StatusTooManyRequests, "Too many registrations from your address, try again later.")
+		return
+	}
+	s.registrations.Fail(ip)
 	if !s.checkCaptcha(r.PostFormValue("captcha"), r.PostFormValue("cc"), time.Now()) {
 		s.renderRegister(w, r, http.StatusBadRequest, registerData{Error: "Invalid captcha", Login: name})
 		return

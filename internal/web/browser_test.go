@@ -7,8 +7,10 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 // browser drives the web UI with a cookie jar, echoing CSRF tokens like a real form.
@@ -139,6 +141,7 @@ func TestLoginFlowNeedsConsent(t *testing.T) {
 	if poll := pollStatus(t, b.srv.URL, token); poll != 200 {
 		t.Fatalf("poll after allow: %d", poll)
 	}
+
 	// Logged out, the password form must still lead to the consent step.
 	resp, _ = http.Post(b.srv.URL+"/index.php/login/v2", "", nil)
 	body, _ = io.ReadAll(resp.Body)
@@ -177,4 +180,34 @@ func loggedIn(t *testing.T, s *Server) *browser {
 		t.Fatalf("login: %s", page)
 	}
 	return b
+}
+
+func TestCaptcha(t *testing.T) {
+	s := newTestServer(t, nil)
+	now := time.Unix(1_800_000_000, 0)
+	digits, check := s.newCaptcha(now)
+	var answer strings.Builder
+	for _, d := range digits {
+		answer.WriteString(strconv.Itoa(d.Digit))
+	}
+	exp, mac, _ := strings.Cut(check, ".")
+	for name, c := range map[string]struct {
+		answer, check string
+		at            time.Time
+	}{
+		"expired":         {answer.String(), check, now.Add(captchaTTL + time.Second)},
+		"forged mac":      {answer.String(), exp + "." + strings.Repeat("0", len(mac)), now},
+		"tampered expiry": {answer.String(), "9999999999." + mac, now},
+		"wrong answer":    {"x" + answer.String(), check, now},
+	} {
+		if s.checkCaptcha(c.answer, c.check, c.at) {
+			t.Errorf("%s accepted", name)
+		}
+	}
+	if !s.checkCaptcha(" "+answer.String()+" ", check, now) {
+		t.Fatal("valid captcha rejected")
+	}
+	if s.checkCaptcha(answer.String(), check, now) {
+		t.Error("captcha accepted twice")
+	}
 }
