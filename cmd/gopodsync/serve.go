@@ -14,6 +14,7 @@ import (
 	"github.com/theryecatcher/gopodsync/internal/config"
 	"github.com/theryecatcher/gopodsync/internal/db"
 	"github.com/theryecatcher/gopodsync/internal/feed"
+	"github.com/theryecatcher/gopodsync/internal/metrics"
 	"github.com/theryecatcher/gopodsync/internal/web"
 )
 
@@ -58,6 +59,17 @@ func runServe(ctx context.Context, _ []string) error {
 	updater := newUpdater(cfg, d, log)
 	ws.SetFeedQueue(updater)
 	ws.SetFeedRunner(updater)
+	if cfg.MetricsListen != "" {
+		m := metrics.New(d)
+		ws.SetObservers(m, m.AuthFailed)
+		updater.SetObserver(m)
+		bg.Go(func() {
+			log.Info("metrics listening", "addr", cfg.MetricsListen)
+			if err := m.Serve(ctx, cfg.MetricsListen); err != nil {
+				log.Error("metrics server failed", "err", err)
+			}
+		})
+	}
 	bg.Go(func() { updater.Run(ctx) })
 	bg.Go(func() { auth.NewSessions(d).RunSweeper(ctx, time.Hour, log) })
 
