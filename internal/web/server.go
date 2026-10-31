@@ -33,6 +33,7 @@ type Server struct {
 	subs   *subs.Store
 	feeds  FeedQueue
 	runner FeedRunner
+	obs    HTTPObserver
 
 	registrations *auth.RateLimiter
 	captchaMu     sync.Mutex
@@ -208,6 +209,9 @@ func (s *Server) logRequests(next http.Handler) http.Handler {
 			attrs = append(attrs, "user", info.User)
 		}
 		s.log.InfoContext(r.Context(), "request", attrs...)
+		if s.obs != nil {
+			s.obs.ObserveHTTP(r.Method, route, sw.status, time.Since(start))
+		}
 	})
 }
 
@@ -258,3 +262,14 @@ func (s *Server) API() *api.API { return s.api }
 
 // Users returns the user store.
 func (s *Server) Users() *auth.Users { return s.auth.Users }
+
+// HTTPObserver receives every request, for metrics. route is a pattern.
+type HTTPObserver interface {
+	ObserveHTTP(method, route string, status int, d time.Duration)
+}
+
+// SetObservers attaches metrics hooks for requests and failed logins.
+func (s *Server) SetObservers(obs HTTPObserver, authFailed func(method string)) {
+	s.obs = obs
+	s.auth.OnFailure = authFailed
+}
