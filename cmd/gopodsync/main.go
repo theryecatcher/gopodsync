@@ -3,7 +3,6 @@ package main
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -20,10 +19,6 @@ type command struct {
 	run   func(ctx context.Context, args []string) error
 }
 
-var errNotImplemented = errors.New("not implemented")
-
-func notImplemented(context.Context, []string) error { return errNotImplemented }
-
 func commands() []command {
 	return []command{
 		{"serve", "run the HTTP server", runServe},
@@ -31,7 +26,7 @@ func commands() []command {
 		{"export", "export a user as JSON", runExport},
 		{"import", "import OPML or JSON into a user", runImport},
 		{"create-user", "create a user", runCreateUser},
-		{"compact", "remove superseded play actions", notImplemented},
+		{"compact", "remove superseded play actions", runCompact},
 		{"healthcheck", "probe the local server", runHealthcheck},
 		{"version", "print version", runVersion},
 	}

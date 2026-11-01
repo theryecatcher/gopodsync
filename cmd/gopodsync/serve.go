@@ -15,6 +15,7 @@ import (
 	"github.com/theryecatcher/gopodsync/internal/db"
 	"github.com/theryecatcher/gopodsync/internal/feed"
 	"github.com/theryecatcher/gopodsync/internal/metrics"
+	"github.com/theryecatcher/gopodsync/internal/subs"
 	"github.com/theryecatcher/gopodsync/internal/web"
 )
 
@@ -71,6 +72,10 @@ func runServe(ctx context.Context, _ []string) error {
 		})
 	}
 	bg.Go(func() { updater.Run(ctx) })
+	if cfg.CompactInterval > 0 {
+		store := subs.NewStore(d, cfg.DeviceSyncDefault)
+		bg.Go(func() { compactLoop(ctx, store, cfg.CompactInterval, log) })
+	}
 	bg.Go(func() { auth.NewSessions(d).RunSweeper(ctx, time.Hour, log) })
 
 	srv := &http.Server{
