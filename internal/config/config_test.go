@@ -1,9 +1,11 @@
 package config
 
 import (
+	"bytes"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"regexp"
 	"testing"
 	"time"
 )
@@ -148,5 +150,26 @@ func TestResolveBaseURL(t *testing.T) {
 	r.Header.Set("X-Forwarded-Host", "first.example.org, proxy.internal")
 	if got := c.ResolveBaseURL(r); got != "https://first.example.org/" {
 		t.Errorf("forwarded list: %q", got)
+	}
+}
+
+// TestReadmeListsEveryVariable keeps the README table in sync with Parse.
+func TestReadmeListsEveryVariable(t *testing.T) {
+	src, err := os.ReadFile("config.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	readme, err := os.ReadFile("../../README.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	vars := regexp.MustCompile(`(?:p\.\w+|lookup)\("([A-Z_]+)"`).FindAllSubmatch(src, -1)
+	if len(vars) < 15 {
+		t.Fatalf("found only %d variables in config.go", len(vars))
+	}
+	for _, m := range vars {
+		if !bytes.Contains(readme, []byte("| `"+string(m[1])+"` |")) {
+			t.Errorf("README misses %s", m[1])
+		}
 	}
 }
