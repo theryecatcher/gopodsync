@@ -1,8 +1,7 @@
 name: docker
 
+# Tags are built through the release workflow; run by hand to test a build.
 on:
-  push:
-    tags: ["v*"]
   workflow_dispatch:
   workflow_call:
 
