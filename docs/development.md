@@ -1,0 +1,68 @@
+# Development
+
+## Requirements
+
+* Go 1.26
+* `golangci-lint` v2 for `make lint`
+* Docker or podman, only for the image
+
+No C toolchain is needed; the SQLite driver is pure Go.
+
+## Common tasks
+
+```sh
+make build        # bin/gopodsync with version and commit stamped in
+make test         # go test ./...
+make lint         # go vet and golangci-lint
+go test -race ./...
+go test ./internal/feed -run '^$' -fuzz FuzzParse -fuzztime 30s
+```
+
+Run a local server with a throwaway data directory:
+
+```sh
+export DATA_ROOT=$(mktemp -d)
+./bin/gopodsync create-user --password-stdin dev <<< 'devpassword'
+LOG_LEVEL=debug ./bin/gopodsync serve
+```
+
+`scripts/smoke.sh` checks a running server end to end with curl:
+
+```sh
+BASE=http://127.0.0.1:8080 SMOKE_USER=dev SMOKE_PASS=devpassword sh scripts/smoke.sh
+```
+
+## Tests
+
+Every test gets its own temporary database through `dbtest.New(t)`, migrated
+from the embedded schema. API tests drive `api.API` with `httptest`; the client
+sequence tests in `internal/api/client_test.go` replay what AntennaPod, gPodder
+desktop and NextCloud mode clients send through the full web handler. Web tests
+use a small cookie jar browser that echoes CSRF tokens.
+
+Golden files live next to their tests in `testdata`. Regenerate the export
+golden with `go test ./internal/export -run Golden -update` and review the diff.
+
+Tests cover implementation edge cases (boundaries, protocol quirks, data
+integrity, security checks), not every path.
+
+## Conventions
+
+* Packages own their SQL; handlers never query tables directly.
+* Errors meant for API clients are `api.Error` or `auth.Error`; anything else is
+  logged and becomes a generic 500.
+* Comments explain why, and only where the code is not obvious.
+* Commit messages are `module: what changed`, short, without prefixes such as
+  feat or fix.
+
+## Schema changes
+
+Until the first release, edit `internal/db/sql/0001_init.sql` directly. After a
+release, add `internal/db/sql/NNNN_name.sql` with the next number. Each file runs
+once in its own transaction with foreign keys off and verified before commit.
+Keep tables `STRICT`.
+
+## Releases
+
+Tag `vX.Y.Z` and push the tag. CI builds and pushes the multi arch image to
+`ghcr.io/<owner>/gopodsync` and the release workflow attaches binaries.
