@@ -4,10 +4,16 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"net"
 	"net/url"
 	"sync"
 	"time"
+
+	"golang.org/x/net/publicsuffix"
 )
+
+// HostDelay is the pause between two fetches from the same domain.
+const HostDelay = time.Second
 
 // ErrRunning is returned by RunAll while a run is in progress.
 var ErrRunning = errors.New("feed update already running")
@@ -43,13 +49,22 @@ type Updater struct {
 	log      *slog.Logger
 	observer Observer
 
-	queue   chan string
-	trigger chan struct{}
+	queue     chan string
+	trigger   chan struct{}
+	slots     chan struct{}
+	hostDelay time.Duration
 
 	mu      sync.Mutex
 	running bool
 	status  Status
 	current map[string]bool
+	gates   map[string]*gate
+}
+
+// gate serializes fetches to one domain. Whoever holds lock owns next.
+type gate struct {
+	lock chan struct{}
+	next time.Time
 }
 
 // NewUpdater returns an updater with workers concurrent fetches. An interval
@@ -57,7 +72,8 @@ type Updater struct {
 func NewUpdater(store *Store, f Source, workers int, interval time.Duration, log *slog.Logger) *Updater {
 	return &Updater{
 		store: store, fetcher: f, workers: max(1, workers), interval: interval, log: log,
-		queue: make(chan string, 1024), trigger: make(chan struct{}, 1), current: map[string]bool{},
+		queue: make(chan string, 1024), trigger: make(chan struct{}, 1), slots: make(chan struct{}, max(1, workers)),
+		hostDelay: HostDelay, current: map[string]bool{}, gates: map[string]*gate{},
 	}
 }
 
@@ -99,6 +115,18 @@ func (u *Updater) Run(ctx context.Context) {
 	}
 	var runs sync.WaitGroup
 	defer runs.Wait()
+	for range u.workers {
+		runs.Go(func() {
+			for {
+				select {
+				case <-ctx.Done():
+					return
+				case url := <-u.queue:
+					u.fetchOne(ctx, url, false)
+				}
+			}
+		})
+	}
 	start := func() {
 		// Full runs go in the background so enqueued feeds are not held up.
 		runs.Go(func() {
@@ -111,8 +139,6 @@ func (u *Updater) Run(ctx context.Context) {
 		select {
 		case <-ctx.Done():
 			return
-		case url := <-u.queue:
-			u.fetchOne(ctx, url, false)
 		case <-u.trigger:
 			start()
 		case <-tick:
@@ -122,7 +148,8 @@ func (u *Updater) Run(ctx context.Context) {
 }
 
 // RunAll fetches every feed that needs an update and returns how many failed.
-// Feeds on the same host are fetched one after another.
+// Feeds on the same domain go to one worker, so workers do not wait on each
+// other's gates.
 func (u *Updater) RunAll(ctx context.Context) (int, error) {
 	u.mu.Lock()
 	if u.running {
@@ -150,22 +177,19 @@ func (u *Updater) RunAll(ctx context.Context) (int, error) {
 	u.status = Status{Running: true, Total: len(urls), LastRun: u.status.LastRun}
 	u.mu.Unlock()
 
-	byHost := map[string][]string{}
-	var hosts []string
+	byDomain := map[string][]string{}
+	var domains []string
 	for _, raw := range urls {
-		h := raw
-		if p, err := url.Parse(raw); err == nil {
-			h = p.Host
+		h := domain(raw)
+		if _, ok := byDomain[h]; !ok {
+			domains = append(domains, h)
 		}
-		if _, ok := byHost[h]; !ok {
-			hosts = append(hosts, h)
-		}
-		byHost[h] = append(byHost[h], raw)
+		byDomain[h] = append(byDomain[h], raw)
 	}
 
 	work := make(chan []string)
 	var wg sync.WaitGroup
-	for range min(u.workers, max(1, len(hosts))) {
+	for range min(u.workers, max(1, len(domains))) {
 		wg.Go(func() {
 			for group := range work {
 				for _, url := range group {
@@ -177,9 +201,9 @@ func (u *Updater) RunAll(ctx context.Context) (int, error) {
 			}
 		})
 	}
-	for _, h := range hosts {
+	for _, h := range domains {
 		select {
-		case work <- byHost[h]:
+		case work <- byDomain[h]:
 		case <-ctx.Done():
 		}
 	}
@@ -205,13 +229,20 @@ func (u *Updater) fetchOne(ctx context.Context, url string, inRun bool) {
 	u.current[url] = true
 	u.mu.Unlock()
 
-	start := time.Now()
-	result, err := u.fetchAndSync(ctx, url)
-	if u.observer != nil {
-		u.observer.FeedFetched(result, time.Since(start))
-	}
-	if err != nil {
-		u.log.Warn("feed fetch failed", "url", url, "err", err)
+	var result string
+	var err error
+	if release, ok := u.enter(ctx, domain(url)); ok {
+		start := time.Now()
+		result, err = u.fetchAndSync(ctx, url)
+		release()
+		if u.observer != nil {
+			u.observer.FeedFetched(result, time.Since(start))
+		}
+		if err != nil {
+			u.log.Warn("feed fetch failed", "url", url, "err", err)
+		}
+	} else {
+		err = ctx.Err()
 	}
 
 	u.mu.Lock()
@@ -223,6 +254,62 @@ func (u *Updater) fetchOne(ctx context.Context, url string, inRun bool) {
 		}
 	}
 	u.mu.Unlock()
+}
+
+// enter waits for the domain's gate, its delay and a free worker slot. The
+// gate comes first so a fetch waiting on a busy domain holds no slot.
+func (u *Updater) enter(ctx context.Context, domain string) (release func(), ok bool) {
+	u.mu.Lock()
+	g := u.gates[domain]
+	if g == nil {
+		g = &gate{lock: make(chan struct{}, 1)}
+		u.gates[domain] = g
+	}
+	u.mu.Unlock()
+
+	select {
+	case g.lock <- struct{}{}:
+	case <-ctx.Done():
+		return nil, false
+	}
+	if wait := time.Until(g.next); wait > 0 {
+		t := time.NewTimer(wait)
+		select {
+		case <-t.C:
+		case <-ctx.Done():
+			t.Stop()
+			<-g.lock
+			return nil, false
+		}
+	}
+	select {
+	case u.slots <- struct{}{}:
+	case <-ctx.Done():
+		<-g.lock
+		return nil, false
+	}
+	return func() {
+		<-u.slots
+		g.next = time.Now().Add(u.hostDelay)
+		<-g.lock
+	}, true
+}
+
+// domain returns the registrable domain of a feed URL, so shows hosted on
+// per show subdomains of one service share a gate.
+func domain(raw string) string {
+	p, err := url.Parse(raw)
+	if err != nil {
+		return raw
+	}
+	h := p.Hostname()
+	if net.ParseIP(h) != nil {
+		return h
+	}
+	if d, err := publicsuffix.EffectiveTLDPlusOne(h); err == nil {
+		return d
+	}
+	return h
 }
 
 func (u *Updater) fetchAndSync(ctx context.Context, url string) (string, error) {

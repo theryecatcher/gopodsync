@@ -108,20 +108,31 @@ type fakeSource struct {
 	mu      sync.Mutex
 	active  map[string]int
 	maxHost int
+	ended   map[string]time.Time
+	minGap  time.Duration
 	calls   atomic.Int32
 	body    []byte
 }
 
 func (f *fakeSource) Fetch(_ context.Context, url, _, _ string) (*Result, error) {
 	f.calls.Add(1)
-	host := strings.Split(url, "/")[2]
+	host := domain(url)
 	f.mu.Lock()
 	f.active[host]++
 	f.maxHost = max(f.maxHost, f.active[host])
+	if end, ok := f.ended[host]; ok {
+		gap := time.Since(end)
+		if f.minGap == 0 || gap < f.minGap {
+			f.minGap = gap
+		}
+	}
 	f.mu.Unlock()
 	time.Sleep(5 * time.Millisecond)
 	f.mu.Lock()
 	f.active[host]--
+	if f.ended != nil {
+		f.ended[host] = time.Now()
+	}
 	f.mu.Unlock()
 	if strings.Contains(url, "broken") {
 		return nil, errors.New("HTTP 404")
@@ -136,19 +147,20 @@ func TestUpdaterRunAll(t *testing.T) {
 	ctx := context.Background()
 	d := dbtest.New(t)
 	d.W.Exec("INSERT INTO users (id, name, password, created) VALUES (1, 'a', 'x', 0)")
-	urls := []string{"https://one.example/a", "https://one.example/b", "https://one.example/c", "https://two.example/a", "https://two.example/broken"}
+	urls := []string{"https://one.example/a", "https://a.one.example/b", "https://b.one.example:8443/c", "https://two.example/a", "https://two.example/broken"}
 	for i, u := range urls {
 		d.W.Exec("INSERT INTO subscriptions (id, user, url, changed) VALUES (?, 1, ?, 0)", i+1, u)
 	}
 	src := &fakeSource{active: map[string]int{}, body: load(t, "rss.xml")}
 	u := NewUpdater(NewStore(d), src, 2, 0, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	u.hostDelay = 0
 
 	errs, err := u.RunAll(ctx)
 	if err != nil || errs != 1 || src.calls.Load() != 5 {
 		t.Fatalf("errs %d err %v calls %d", errs, err, src.calls.Load())
 	}
 	if src.maxHost != 1 {
-		t.Errorf("%d concurrent fetches to one host", src.maxHost)
+		t.Errorf("%d concurrent fetches to one domain", src.maxHost)
 	}
 	st := u.Status()
 	b, _ := json.Marshal(st)
@@ -164,6 +176,37 @@ func TestUpdaterRunAll(t *testing.T) {
 	}
 	if errs, _ := u.RunAll(ctx); errs != 0 || src.calls.Load() != 5 {
 		t.Errorf("second run refetched fresh feeds: calls %d", src.calls.Load())
+	}
+}
+
+func TestQueueAndRunShareDomainGate(t *testing.T) {
+	d := dbtest.New(t)
+	d.W.Exec("INSERT INTO users (id, name, password, created) VALUES (1, 'a', 'x', 0)")
+	for i, h := range []string{"a", "b", "c", "d"} {
+		d.W.Exec("INSERT INTO subscriptions (id, user, url, changed) VALUES (?, 1, ?, 0)", i+1, "https://"+h+".host.example/feed")
+	}
+	src := &fakeSource{active: map[string]int{}, ended: map[string]time.Time{}, body: load(t, "rss.xml")}
+	u := NewUpdater(NewStore(d), src, 4, 0, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	u.hostDelay = 20 * time.Millisecond
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go u.Run(ctx)
+
+	u.Enqueue(3)
+	u.Enqueue(4)
+	if _, err := u.RunAll(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for src.calls.Load() < 4 {
+		time.Sleep(time.Millisecond)
+	}
+	src.mu.Lock()
+	defer src.mu.Unlock()
+	if src.maxHost != 1 {
+		t.Errorf("%d concurrent fetches to one domain", src.maxHost)
+	}
+	if src.minGap < u.hostDelay {
+		t.Errorf("fetches %v apart, want at least %v", src.minGap, u.hostDelay)
 	}
 }
 

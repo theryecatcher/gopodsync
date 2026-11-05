@@ -15,7 +15,7 @@ devices. It ships as one static binary and a small Docker image backed by SQLite
   default
 * Feed URL normalization with `update_urls`, while each device keeps getting back
   the spelling it sent
-* Background feed fetching with conditional GET, per host politeness, SSRF
+* Background feed fetching with conditional GET, per domain politeness, SSRF
   protection and retries after failures
 * Web UI to manage subscriptions, devices and app passwords, play episodes in the
   browser and see listening statistics
@@ -66,7 +66,7 @@ Everything is configured through environment variables.
 | `ENABLE_SUBSCRIPTIONS` | `false` | Allow anyone to register; the first account can always register |
 | `DISABLE_USER_METADATA_UPDATE` | `false` | Hide the manual feed update page |
 | `FEED_UPDATE_INTERVAL` | `1h` | How often feeds needing an update are fetched; `0` disables the schedule |
-| `FEED_WORKERS` | `4` | Concurrent feed fetches, never more than one per host |
+| `FEED_WORKERS` | `4` | Concurrent feed fetches, never more than one per domain |
 | `ALLOW_PRIVATE_FEEDS` | `false` | Allow feeds on loopback and private addresses |
 | `DEVICE_SYNC_DEFAULT` | `true` | New devices join the user's sync group and inherit its subscriptions |
 | `COMPACT_INTERVAL` | `0` | How often to compact play actions older than 30 days; `0` disables |

@@ -130,9 +130,12 @@ redirects, NAT64 and 6to4 embeddings), caps bodies at 20 MB, follows up to 5
 redirects and sends `If-None-Match` and `If-Modified-Since`. Parsing uses gofeed
 and falls back to a tolerant extractor for broken XML.
 
-The updater runs one goroutine per worker with all feeds of a host handled by
-the same worker, so a host never sees concurrent fetches. Feeds subscribed in the
-web UI are queued and fetched right away. The status endpoint shows counts only,
+Feeds are grouped by registrable domain, so shows on per show subdomains of one
+hosting service count as one host. Every fetch, scheduled or queued, passes a gate
+per domain that allows one fetch at a time with a one second pause between them,
+then takes one of `FEED_WORKERS` slots. A full run hands all feeds of a domain to
+the same worker, so workers do not queue behind each other's gates. Feeds
+subscribed in the web UI are queued and fetched right away by the same pool. The status endpoint shows counts only,
 because feed URLs can hold private tokens.
 
 ## Web UI
