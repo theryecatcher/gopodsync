@@ -144,3 +144,9 @@ address.
 * [docs/design.md](docs/design.md) covers the architecture, schema and sync model
 * [docs/development.md](docs/development.md) covers building, testing and conventions
 * [docs/api.md](docs/api.md) covers API behaviour
+
+## License
+
+gopodsync is free software under the GNU Affero General Public License,
+version 3 or later; see [LICENSE](LICENSE). If you run a modified version as a
+network service, you must offer its users the source of that version.
