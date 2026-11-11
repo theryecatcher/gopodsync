@@ -16,6 +16,7 @@ func TestSchemaDeletes(t *testing.T) {
 		`INSERT INTO episode_actions (user, subscription, device, episode_url, action, timestamp, uploaded)
 			VALUES (1, 1, 1, 'https://a/1.mp3', 'play', 0, 0), (2, 2, 3, 'https://a/1.mp3', 'play', 0, 0)`,
 		"INSERT INTO sessions (id, user, kind, created, expires) VALUES ('s', 1, 'web', 0, 1)",
+		"INSERT INTO identities (issuer, subject, user, created) VALUES ('https://idp', 'a', 1, 0)",
 	} {
 		if _, err := d.W.Exec(q); err != nil {
 			t.Fatal(q, err)
@@ -43,8 +44,8 @@ func TestSchemaDeletes(t *testing.T) {
 	if _, err := d.W.Exec("DELETE FROM users WHERE id = 1"); err != nil {
 		t.Fatal(err)
 	}
-	for _, table := range []string{"devices", "subscriptions", "device_subscriptions", "episode_actions", "sessions"} {
-		if n := count("SELECT count(*) FROM " + table); n != map[string]int{"devices": 1, "subscriptions": 1, "device_subscriptions": 1, "episode_actions": 1, "sessions": 0}[table] {
+	for _, table := range []string{"devices", "subscriptions", "device_subscriptions", "episode_actions", "sessions", "identities"} {
+		if n := count("SELECT count(*) FROM " + table); n != map[string]int{"devices": 1, "subscriptions": 1, "device_subscriptions": 1, "episode_actions": 1, "sessions": 0, "identities": 0}[table] {
 			t.Errorf("%s has %d rows after user delete", table, n)
 		}
 	}

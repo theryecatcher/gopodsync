@@ -3,6 +3,7 @@ CREATE TABLE meta (
 	value TEXT NOT NULL
 ) STRICT;
 
+-- password is empty for accounts created by sign in with a provider.
 CREATE TABLE users (
 	id INTEGER PRIMARY KEY,
 	name TEXT NOT NULL UNIQUE,
@@ -35,6 +36,15 @@ CREATE TABLE app_passwords (
 
 CREATE INDEX app_passwords_user ON app_passwords (user);
 CREATE UNIQUE INDEX app_passwords_hash ON app_passwords (hash);
+
+-- An account at the OpenID Connect provider, linked to at most one user.
+CREATE TABLE identities (
+	issuer TEXT NOT NULL,
+	subject TEXT NOT NULL,
+	user INTEGER NOT NULL UNIQUE REFERENCES users (id) ON DELETE CASCADE,
+	created INTEGER NOT NULL,
+	PRIMARY KEY (issuer, subject)
+) STRICT;
 
 CREATE TABLE devices (
 	id INTEGER PRIMARY KEY,
