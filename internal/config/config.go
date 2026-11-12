@@ -34,6 +34,11 @@ type Config struct {
 	LogLevel                  string
 	LogFormat                 string
 	MetricsListen             string
+	OIDCIssuer                string
+	OIDCClientID              string
+	OIDCClientSecret          string
+	OIDCName                  string
+	DisablePasswordLogin      bool
 	SecretKey                 []byte
 }
 
@@ -71,6 +76,11 @@ func Parse(lookup LookupFunc) (*Config, error) {
 		LogLevel:                  strings.ToLower(p.str("LOG_LEVEL", "info")),
 		LogFormat:                 strings.ToLower(p.str("LOG_FORMAT", "text")),
 		MetricsListen:             p.str("METRICS_LISTEN", ""),
+		OIDCIssuer:                p.str("OIDC_ISSUER", ""),
+		OIDCClientID:              p.str("OIDC_CLIENT_ID", ""),
+		OIDCClientSecret:          p.str("OIDC_CLIENT_SECRET", ""),
+		OIDCName:                  p.str("OIDC_NAME", "single sign-on"),
+		DisablePasswordLogin:      p.bool("DISABLE_PASSWORD_LOGIN", false),
 	}
 	c.DBFile = p.str("DB_FILE", filepath.Join(c.DataRoot, "data.sqlite"))
 	if v := p.str("BASE_URL", ""); v != "" {
@@ -107,8 +117,17 @@ func (c *Config) validate() error {
 	if c.FeedUpdateInterval < 0 || c.CompactInterval < 0 {
 		return errors.New("intervals must not be negative")
 	}
+	if (c.OIDCIssuer == "") != (c.OIDCClientID == "") {
+		return errors.New("OIDC_ISSUER and OIDC_CLIENT_ID must be set together")
+	}
+	if c.DisablePasswordLogin && !c.OIDC() {
+		return errors.New("DISABLE_PASSWORD_LOGIN needs OIDC_ISSUER, or nobody could log in")
+	}
 	return nil
 }
+
+// OIDC reports whether sign in with an OpenID Connect provider is configured.
+func (c *Config) OIDC() bool { return c.OIDCIssuer != "" }
 
 // SecretFile is where a generated secret key is persisted.
 func (c *Config) SecretFile() string {

@@ -84,6 +84,8 @@ func TestInvalid(t *testing.T) {
 		{"SQLITE_JOURNAL_MODE": "fast"},
 		{"LOG_LEVEL": "loud"},
 		{"LOG_FORMAT": "xml"},
+		{"OIDC_ISSUER": "https://idp.example.org"},
+		{"DISABLE_PASSWORD_LOGIN": "true"},
 	} {
 		if _, err := Parse(env(m)); err == nil {
 			t.Errorf("%v: expected error", m)

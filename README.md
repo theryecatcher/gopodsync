@@ -74,7 +74,12 @@ Everything is configured through environment variables.
 | `LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error` |
 | `LOG_FORMAT` | `text` | `text` or `json` |
 | `METRICS_LISTEN` | empty | Address of the Prometheus listener such as `127.0.0.1:9100`, off when empty |
-| `SECRET_KEY` | generated | Key for captcha signatures; generated into `$DATA_ROOT/secret` when unset |
+| `SECRET_KEY` | generated | Key for captcha and sign in signatures; generated into `$DATA_ROOT/secret` when unset |
+| `OIDC_ISSUER` | empty | Issuer URL of an OpenID Connect provider, exactly as the provider reports it; sign in with it is off when empty |
+| `OIDC_CLIENT_ID` | empty | Client id registered at the provider |
+| `OIDC_CLIENT_SECRET` | empty | Client secret, empty for a public client |
+| `OIDC_NAME` | `single sign-on` | Provider name on the login button, such as `Authelia` |
+| `DISABLE_PASSWORD_LOGIN` | `false` | Hide the password form and registration in the web UI; needs `OIDC_ISSUER` |
 
 Behind a reverse proxy set `TRUST_PROXY=true`. Otherwise every client appears
 with the proxy's address, and the per address login rate limit (50 failures a
