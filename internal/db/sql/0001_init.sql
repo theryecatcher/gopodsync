@@ -16,7 +16,7 @@ CREATE TABLE users (
 CREATE TABLE sessions (
 	id TEXT PRIMARY KEY,
 	user INTEGER NULL REFERENCES users (id) ON DELETE CASCADE,
-	kind TEXT NOT NULL CHECK (kind IN ('web', 'login_flow')),
+	kind TEXT NOT NULL CHECK (kind IN ('web', 'login_flow', 'api')),
 	created INTEGER NOT NULL,
 	expires INTEGER NOT NULL,
 	data TEXT NOT NULL DEFAULT '{}'

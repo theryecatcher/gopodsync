@@ -25,8 +25,8 @@ where it deliberately differs.
 * Basic credentials work on every endpoint, with the account password or an app
   password. Passwords may contain `:`.
 * `POST /api/2/auth/{user}/login.json` sets a `sessionid` cookie valid for 30
-  days, extended while in use. Writes using only the cookie are refused when the
-  browser sends a foreign `Origin`.
+  days. It only works for the API, never for the web UI. Writes using only the
+  cookie are refused when the browser sends a foreign `Origin`.
 * A username of the form `name__token` (shown on the home page) authenticates by
   itself, for gPodder desktop.
 

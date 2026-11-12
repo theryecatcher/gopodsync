@@ -19,6 +19,9 @@ import (
 const (
 	KindWeb       = "web"
 	KindLoginFlow = "login_flow"
+	// KindAPI sessions come from the gpodder.net login endpoint. They only
+	// count for the API, so an app password cannot open the web UI.
+	KindAPI = "api"
 
 	CookieName = "sessionid"
 )
@@ -26,6 +29,7 @@ const (
 var ttl = map[string]time.Duration{
 	KindWeb:       30 * 24 * time.Hour,
 	KindLoginFlow: 10 * time.Minute,
+	KindAPI:       30 * 24 * time.Hour,
 }
 
 // ErrNoSession is returned for unknown or expired sessions.

@@ -52,7 +52,7 @@ Every table is `STRICT`. Timestamps are unix seconds.
 
 ### Tables
 
-* `users`, `sessions` (SHA-256 of the cookie value, kinds `web` and
+* `users`, `sessions` (SHA-256 of the cookie value, kinds `web`, `api` and
   `login_flow`), `app_passwords` (SHA-256 of a 256 bit random secret)
 * `devices` with `sync_group` and `last_seen`
 * `feeds` and `episodes`, shared by all users
@@ -108,8 +108,10 @@ In order:
    then the bcrypt password. Successful bcrypt checks are cached for ten
    minutes, keyed by the stored hash, because clients send credentials with
    every request. Unknown users cost a dummy bcrypt so names cannot be probed.
-3. The `sessionid` cookie of the web UI. Writes authenticated only by the cookie
-   must not come from another origin.
+3. The `sessionid` cookie. Writes authenticated only by the cookie must not come
+   from another origin. Cookies from `login.json` have the kind `api` and only
+   count for the API, so an app password or gPodder token never opens the web
+   UI.
 
 Failures drain token buckets per address and user (10 a minute) and per address
 (50 a minute). The buckets are bounded in memory.

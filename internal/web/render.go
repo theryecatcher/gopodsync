@@ -140,7 +140,7 @@ func currentSession(r *http.Request) *auth.Session {
 // expiry slid.
 func (s *Server) withSession(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		u, sess, err := s.auth.UserFromSession(r)
+		u, sess, err := s.auth.UserFromSession(r, auth.KindWeb)
 		if err != nil {
 			s.log.ErrorContext(r.Context(), "session lookup failed", "err", err)
 		}

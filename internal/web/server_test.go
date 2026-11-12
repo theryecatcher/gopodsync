@@ -52,3 +52,24 @@ func TestAPIErrorShape(t *testing.T) {
 		t.Errorf("%d %s", w.Code, w.Body)
 	}
 }
+
+func TestAPISessionStaysOutOfWebUI(t *testing.T) {
+	s := newTestServer(t, nil)
+	u, _ := s.auth.Users.Create(t.Context(), "alice", "longenough")
+	pw, _ := s.auth.AppPasswords.Generate(t.Context(), u.ID, "phone")
+	b := newBrowser(t, s)
+
+	req, _ := http.NewRequest("POST", b.srv.URL+"/api/2/auth/alice/login.json", nil)
+	req.SetBasicAuth("alice", pw)
+	resp, err := b.http.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if code, _ := b.get("/api/2/devices/alice.json"); code != http.StatusOK {
+		t.Fatalf("API session refused by the API: %d", code)
+	}
+	if code, _ := b.get("/devices"); code != http.StatusSeeOther {
+		t.Errorf("app password login opened the web UI: %d", code)
+	}
+}

@@ -32,7 +32,7 @@ func (a *API) login(w http.ResponseWriter, r *http.Request, rt Route) error {
 	}
 	reqinfo.SetUser(r, res.User.Name)
 
-	sess, err := a.auth.Sessions.Create(r.Context(), auth.KindWeb, res.User.ID, nil)
+	sess, err := a.auth.Sessions.Create(r.Context(), auth.KindAPI, res.User.ID, nil)
 	if err != nil {
 		return err
 	}

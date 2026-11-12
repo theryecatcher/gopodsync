@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -86,7 +87,7 @@ func (rv *Resolver) resolve(r *http.Request, username string) (*Result, error) {
 	if c, err := r.Cookie(CookieName); err != nil || c.Value == "" {
 		return nil, unauthorized("session cookie is required")
 	}
-	u, sess, err := rv.UserFromSession(r)
+	u, sess, err := rv.UserFromSession(r, KindWeb, KindAPI)
 	if err != nil {
 		return nil, err
 	}
@@ -151,8 +152,8 @@ func (rv *Resolver) Password(r *http.Request, name, pw string) (*User, error) {
 	return u, nil
 }
 
-// UserFromSession returns the user of a live web session cookie, or nil.
-func (rv *Resolver) UserFromSession(r *http.Request) (*User, *Session, error) {
+// UserFromSession returns the user of a live session cookie of one of kinds, or nil.
+func (rv *Resolver) UserFromSession(r *http.Request, kinds ...string) (*User, *Session, error) {
 	c, err := r.Cookie(CookieName)
 	if errors.Is(err, http.ErrNoCookie) || (err == nil && c.Value == "") {
 		return nil, nil, nil
@@ -167,7 +168,7 @@ func (rv *Resolver) UserFromSession(r *http.Request) (*User, *Session, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	if sess.Kind != KindWeb || sess.UserID == 0 {
+	if !slices.Contains(kinds, sess.Kind) || sess.UserID == 0 {
 		return nil, nil, nil
 	}
 	u, err := rv.Users.ByID(r.Context(), sess.UserID)
