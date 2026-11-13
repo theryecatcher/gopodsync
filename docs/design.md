@@ -21,7 +21,8 @@ seconds and background work finishes before the database closes.
 | `cmd/gopodsync` | Subcommands and wiring |
 | `internal/config` | Environment parsing, base URL and cookie security |
 | `internal/db` | Writer and reader pools, migration runner, `sql/0001_init.sql` |
-| `internal/auth` | Users, bcrypt, sessions, app passwords, request authentication, rate limits |
+| `internal/auth` | Users, bcrypt, sessions, app passwords, provider identities, request authentication, rate limits |
+| `internal/oidc` | OpenID Connect discovery, authorization code flow with PKCE, ID token checks |
 | `internal/api` | Route parser, gpodder.net and NextCloud handlers |
 | `internal/subs` | Devices, per device subscriptions, sync groups, episode actions, compaction |
 | `internal/feedurl` | Feed URL normalization |
@@ -29,6 +30,7 @@ seconds and background work finishes before the database closes.
 | `internal/export` | OPML and JSON export and import |
 | `internal/stats` | Listening statistics |
 | `internal/metrics` | Prometheus collectors |
+| `internal/reqinfo` | Route and user labels passed from handlers to logging and metrics |
 | `internal/web` | Root handler, middleware, pages, CSRF |
 
 Packages below `web` and `api` never import Prometheus or each other's HTTP
@@ -54,6 +56,7 @@ Every table is `STRICT`. Timestamps are unix seconds.
 
 * `users`, `sessions` (SHA-256 of the cookie value, kinds `web`, `api` and
   `login_flow`), `app_passwords` (SHA-256 of a 256 bit random secret)
+* `identities`, one provider account (issuer and subject) per user
 * `devices` with `sync_group` and `last_seen`
 * `feeds` and `episodes`, shared by all users
 * `subscriptions`, one row per user and URL, and `device_subscriptions`, one row
@@ -119,6 +122,25 @@ Failures drain token buckets per address and user (10 a minute) and per address
 The NextCloud login flow always ends on a consent screen in the web UI, also
 right after logging in, so a link someone else started cannot silently link an
 app to the visitor's account.
+
+### OpenID Connect
+
+Sign in with a provider uses the authorization code flow with PKCE. State,
+nonce, PKCE verifier and the login flow token to resume travel in a cookie
+signed with `SECRET_KEY`, valid for ten minutes and cleared by the callback, so
+nothing is stored before the user comes back. The callback checks the state
+against that cookie, the provider checks the verifier, and the ID token's
+signature, audience, issuer, expiry and nonce are verified.
+
+A user is found by issuer and subject, never by name or email. The first sign
+in creates a user without a password, named after `preferred_username` or the
+email address with a number added when the name is taken, so a provider account
+can never take over a local one. Linking from the Devices page needs a logged in
+session and the session's CSRF token in the link, because the CSP's
+`form-action` also governs the redirect a form would cause. A user has one linked
+identity at a time and must unlink it before linking another. Accounts without
+a password cannot unlink. Discovery runs on first use and is cached, so the server
+starts while the provider is down.
 
 ## Feeds
 

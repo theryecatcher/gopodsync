@@ -13,6 +13,17 @@ type loginData struct {
 	Error string
 	Token string
 	Login string
+	// OIDC is the provider name for the sign in button, empty when unset.
+	OIDC     string
+	Password bool
+}
+
+func (s *Server) loginData(d loginData) loginData {
+	if s.oidc != nil {
+		d.OIDC = s.cfg.OIDCName
+	}
+	d.Password = !s.cfg.DisablePasswordLogin
+	return d
 }
 
 func (s *Server) loginPage(w http.ResponseWriter, r *http.Request) {
@@ -21,7 +32,7 @@ func (s *Server) loginPage(w http.ResponseWriter, r *http.Request) {
 		s.redirect(w, r, "")
 		return
 	}
-	s.render(w, r, http.StatusOK, "login", loginData{Token: token})
+	s.render(w, r, http.StatusOK, "login", s.loginData(loginData{Token: token}))
 }
 
 func (s *Server) login(w http.ResponseWriter, r *http.Request) {
@@ -29,12 +40,16 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	u := currentUser(r)
 
 	if u == nil {
+		if s.cfg.DisablePasswordLogin {
+			s.renderError(w, r, http.StatusForbidden, "Password login is disabled.")
+			return
+		}
 		name := r.PostFormValue("login")
 		var err error
 		u, err = s.auth.Password(r, name, r.PostFormValue("password"))
 		var ae *auth.Error
 		if errors.As(err, &ae) {
-			s.render(w, r, ae.Code, "login", loginData{Error: ae.Message, Token: token, Login: name})
+			s.render(w, r, ae.Code, "login", s.loginData(loginData{Error: ae.Message, Token: token, Login: name}))
 			return
 		}
 		if err != nil {

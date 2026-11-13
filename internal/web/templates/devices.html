@@ -93,4 +93,20 @@
 	</tbody>
 </table>
 {{end}}
+
+{{with .Data.OIDC}}
+<h2>Sign in with {{.}}</h2>
+{{if $.Data.Linked}}
+<p class="help">This account is linked to your account at {{.}}.</p>
+{{if $.Data.CanUnlink}}
+<form method="post" action="{{$.Base}}devices" data-confirm="Unlink? You will only be able to log in with your password.">
+	<input type="hidden" name="csrf" value="{{$.CSRF}}">
+	<p class="center"><button type="submit" name="do" value="unlink" class="btn sm btn-danger">Unlink</button></p>
+</form>
+{{end}}
+{{else}}
+<p class="help">Link your account at {{.}} to log in with it instead of your password.</p>
+<p class="center"><a href="{{$.Base}}oidc/link?csrf={{$.CSRF}}" class="btn sm">Link</a></p>
+{{end}}
+{{end}}
 {{end}}

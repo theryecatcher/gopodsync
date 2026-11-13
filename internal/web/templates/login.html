@@ -10,7 +10,7 @@
 		<p class="center">Logged in as <strong>{{.User.Name}}</strong>. Only continue if you just started this from your podcast app.</p>
 		<p class="center"><button type="submit" name="allow" value="1" class="btn">Allow</button> <a href="{{.Base}}" class="btn sm">Cancel</a></p>
 	</fieldset>
-	{{else}}
+	{{else if .Data.Password}}
 	<fieldset>
 		<legend>Please login</legend>
 		<dl>
@@ -23,4 +23,7 @@
 	</fieldset>
 	{{end}}
 </form>
+{{if and .Data.OIDC (not .User)}}
+<p class="center"><a href="{{.Base}}oidc/login{{with .Data.Token}}?token={{.}}{{end}}" class="btn">Sign in with {{.Data.OIDC}}</a></p>
+{{end}}
 {{end}}

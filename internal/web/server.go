@@ -16,6 +16,7 @@ import (
 	"github.com/theryecatcher/gopodsync/internal/auth"
 	"github.com/theryecatcher/gopodsync/internal/config"
 	"github.com/theryecatcher/gopodsync/internal/db"
+	"github.com/theryecatcher/gopodsync/internal/oidc"
 	"github.com/theryecatcher/gopodsync/internal/reqinfo"
 	"github.com/theryecatcher/gopodsync/internal/subs"
 )
@@ -34,6 +35,9 @@ type Server struct {
 	feeds  FeedQueue
 	runner FeedRunner
 	obs    HTTPObserver
+
+	oidc       *oidc.Provider
+	identities *auth.Identities
 
 	registrations *auth.RateLimiter
 	captchaMu     sync.Mutex
@@ -57,7 +61,10 @@ func New(cfg *config.Config, d *db.DB, log *slog.Logger) *Server {
 	s := &Server{
 		cfg: cfg, db: d, log: log, api: api.New(cfg, d, log, rv), auth: rv,
 		subs: subs.NewStore(d, cfg.DeviceSyncDefault), feeds: noQueue{}, registrations: auth.NewRateLimiter(5, time.Hour),
-		mux: http.NewServeMux(), base: cfg.BasePath(),
+		mux: http.NewServeMux(), base: cfg.BasePath(), identities: auth.NewIdentities(d),
+	}
+	if cfg.OIDC() {
+		s.oidc = oidc.New(cfg.OIDCIssuer, cfg.OIDCClientID, cfg.OIDCClientSecret)
 	}
 	pages, err := parseTemplates()
 	if err != nil {
@@ -93,6 +100,9 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /login", s.loginPage)
 	s.mux.HandleFunc("POST /login", s.login)
 	s.mux.HandleFunc("POST /logout", s.logout)
+	s.mux.HandleFunc("GET /oidc/login", s.oidcLogin)
+	s.mux.HandleFunc("GET /oidc/link", s.requireUser(s.oidcLink))
+	s.mux.HandleFunc("GET /oidc/callback", s.oidcCallback)
 	s.mux.HandleFunc("GET /register", s.registerPage)
 	s.mux.HandleFunc("POST /register", s.register)
 	s.mux.HandleFunc("GET /subscriptions", s.requireUser(s.subscriptionsPage))

@@ -15,6 +15,9 @@ type devicesData struct {
 	Devices     []subs.Device
 	Passwords   []auth.AppPassword
 	NewPassword string
+	OIDC        string
+	Linked      bool
+	CanUnlink   bool
 }
 
 func (s *Server) devicesPage(w http.ResponseWriter, r *http.Request) {
@@ -34,7 +37,20 @@ func (s *Server) renderDevices(w http.ResponseWriter, r *http.Request, newPasswo
 		s.fail(w, r, err)
 		return
 	}
-	s.render(w, r, http.StatusOK, "devices", devicesData{Devices: devs, Passwords: pws, NewPassword: newPassword})
+	d := devicesData{Devices: devs, Passwords: pws, NewPassword: newPassword, CanUnlink: s.canUnlink(u)}
+	if s.oidc != nil {
+		d.OIDC = s.cfg.OIDCName
+		if d.Linked, err = s.identities.Linked(ctx, u.ID); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+	}
+	s.render(w, r, http.StatusOK, "devices", d)
+}
+
+// canUnlink reports whether the user could still log in after unlinking.
+func (s *Server) canUnlink(u *auth.User) bool {
+	return u.Password != "" && !s.cfg.DisablePasswordLogin
 }
 
 func (s *Server) updateDevices(w http.ResponseWriter, r *http.Request) {
@@ -78,9 +94,21 @@ func (s *Server) updateDevices(w http.ResponseWriter, r *http.Request) {
 	case "revoke_password":
 		id, _ := strconv.ParseInt(r.PostFormValue("id"), 10, 64)
 		err = s.auth.AppPasswords.Revoke(ctx, u.ID, id)
+	case "unlink":
+		if !s.canUnlink(u) {
+			s.setFlash(w, r, "Without password login, the sign in provider is the only way in.", true)
+			break
+		}
+		err = s.identities.Unlink(ctx, u.ID)
+		if err == nil {
+			s.setFlash(w, r, "Sign in with "+s.cfg.OIDCName+" is unlinked.", false)
+		}
 	}
 
+	var ve *auth.ValidationError
 	switch {
+	case errors.As(err, &ve):
+		s.setFlash(w, r, ve.Message, true)
 	case errors.Is(err, subs.ErrNoDevice), errors.Is(err, subs.ErrInvalidDevice):
 		s.setFlash(w, r, "Unknown device.", true)
 	case err != nil:

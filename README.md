@@ -85,11 +85,33 @@ Behind a reverse proxy set `TRUST_PROXY=true`. Otherwise every client appears
 with the proxy's address, and the per address login rate limit (50 failures a
 minute, 10 per user and address) applies to all of them at once.
 
+## Sign in with an OpenID Connect provider
+
+Any OpenID Connect provider works, such as Authelia, Authentik, Keycloak,
+Kanidm, Pocket ID or Google. Register a confidential client with the
+authorization code flow, the scopes `openid profile email`, and the redirect
+URI `<your sync URL>oidc/callback`, then set `OIDC_ISSUER`, `OIDC_CLIENT_ID` and
+`OIDC_CLIENT_SECRET`. Set `BASE_URL` too, so the redirect URI does not depend on
+how a request reached the server.
+
+The login page then shows a sign in button. The first sign in creates an
+account named after `preferred_username` or the email address, with a number
+added when the name is taken, so decide who may use gopodsync in the provider.
+Existing users can link their provider account on the Devices page; they need
+to do so before `DISABLE_PASSWORD_LOGIN` is turned on, or their next sign in
+creates a new account.
+
+Accounts created this way have no password. Podcast apps use app passwords or
+the NextCloud login flow, which signs in through the browser. With
+`DISABLE_PASSWORD_LOGIN` the web UI only offers the provider; the API still
+accepts account passwords from apps, but a session from its login endpoint never
+opens the web UI.
+
 ## Setting up clients
 
 | Client | Setting |
 |---|---|
-| AntennaPod, gpodder.net mode | Server: your sync URL. Username and password, or an app password |
+| AntennaPod, gpodder.net mode | Server: your sync URL. Username and password, or an app password (the only choice for accounts created by sign in with a provider) |
 | AntennaPod, NextCloud mode | Server: your sync URL. AntennaPod opens a browser to log in and allow access |
 | Kasts | gpodder.net or NextCloud mode, as above |
 | gPodder desktop | Enable the gPodder username on the home page and use it with any password |

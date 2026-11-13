@@ -7,6 +7,9 @@ import (
 )
 
 func (s *Server) canRegister(r *http.Request) bool {
+	if s.cfg.DisablePasswordLogin {
+		return false
+	}
 	if s.cfg.EnableSubscriptions {
 		return true
 	}
