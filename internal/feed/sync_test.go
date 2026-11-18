@@ -268,3 +268,40 @@ func TestRunAllCancelled(t *testing.T) {
 		t.Error("still running")
 	}
 }
+
+type gatedSource struct {
+	fakeSource
+	started, release chan struct{}
+}
+
+func (g *gatedSource) Fetch(ctx context.Context, url, etag, lm string) (*Result, error) {
+	if g.calls.Load() == 0 {
+		close(g.started)
+		<-g.release
+	}
+	return g.fakeSource.Fetch(ctx, url, etag, lm)
+}
+
+func TestRefusedRunRunsAgain(t *testing.T) {
+	d := dbtest.New(t)
+	d.W.Exec("INSERT INTO users (id, name, password, created) VALUES (1, 'a', 'x', 0)")
+	d.W.Exec("INSERT INTO subscriptions (id, user, url, changed) VALUES (1, 1, 'https://a.example/feed', 0)")
+	src := &gatedSource{fakeSource{active: map[string]int{}, body: load(t, "rss.xml")}, make(chan struct{}), make(chan struct{})}
+	u := NewUpdater(NewStore(d), src, 2, 0, slog.New(slog.NewTextHandler(io.Discard, nil)))
+
+	done := make(chan struct{})
+	go func() {
+		u.RunAll(context.Background())
+		close(done)
+	}()
+	<-src.started
+	d.W.Exec("INSERT INTO subscriptions (id, user, url, changed) VALUES (2, 1, 'https://b.example/feed', 0)")
+	if _, err := u.RunAll(context.Background()); !errors.Is(err, ErrRunning) {
+		t.Fatalf("second run: %v", err)
+	}
+	close(src.release)
+	<-done
+	if n := src.calls.Load(); n != 2 {
+		t.Errorf("%d fetches, the feed added during the run was left for the next tick", n)
+	}
+}

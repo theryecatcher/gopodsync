@@ -56,6 +56,7 @@ type Updater struct {
 
 	mu      sync.Mutex
 	running bool
+	rerun   bool
 	status  Status
 	current map[string]bool
 	gates   map[string]*gate
@@ -105,7 +106,8 @@ func (u *Updater) Trigger() {
 }
 
 // Run serves the queue, triggers and the schedule until ctx is done, and
-// waits for a run in progress before returning.
+// waits for a run in progress before returning. With a schedule, the first
+// run starts right away.
 func (u *Updater) Run(ctx context.Context) {
 	var tick <-chan time.Time
 	if u.interval > 0 {
@@ -135,6 +137,9 @@ func (u *Updater) Run(ctx context.Context) {
 			}
 		})
 	}
+	if tick != nil {
+		start()
+	}
 	for {
 		select {
 		case <-ctx.Done():
@@ -148,27 +153,44 @@ func (u *Updater) Run(ctx context.Context) {
 }
 
 // RunAll fetches every feed that needs an update and returns how many failed.
-// Feeds on the same domain go to one worker, so workers do not wait on each
-// other's gates.
+// A call refused with ErrRunning makes the run in progress go again once it
+// finishes, so feeds that overflowed the queue meanwhile are not left for the
+// next tick.
 func (u *Updater) RunAll(ctx context.Context) (int, error) {
 	u.mu.Lock()
 	if u.running {
+		u.rerun = true
 		u.mu.Unlock()
 		return 0, ErrRunning
 	}
 	u.running = true
 	u.mu.Unlock()
-	defer func() {
+
+	failed := 0
+	for {
+		n, err := u.run(ctx)
+		failed += n
 		u.mu.Lock()
+		if err == nil && u.rerun {
+			u.rerun = false
+			u.mu.Unlock()
+			continue
+		}
 		u.running = false
+		u.rerun = false
 		u.status.Running = false
 		u.status.LastRun = time.Now()
 		u.mu.Unlock()
 		if u.observer != nil {
 			u.observer.FeedRunFinished(time.Now())
 		}
-	}()
+		return failed, err
+	}
+}
 
+// run fetches the feeds that need an update once. Feeds on the same domain go
+// to one worker, so workers do not wait on each other's gates.
+func (u *Updater) run(ctx context.Context) (int, error) {
 	urls, err := u.store.NeedsUpdate(ctx)
 	if err != nil {
 		return 0, err
