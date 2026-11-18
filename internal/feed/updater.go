@@ -90,10 +90,31 @@ func (u *Updater) Enqueue(subID int64) {
 		u.log.Warn("enqueue feed", "subscription", subID, "err", err)
 		return
 	}
+	u.push(url)
+}
+
+// EnqueueNew schedules fetches of the urls that were never fetched, as after
+// a client uploads subscriptions. Feeds fetched before wait for the schedule.
+func (u *Updater) EnqueueNew(urls []string) {
+	fresh, err := u.store.Unfetched(context.Background(), urls)
+	if err != nil {
+		u.log.Warn("enqueue feeds", "err", err)
+		return
+	}
+	for _, url := range fresh {
+		if !u.push(url) {
+			return
+		}
+	}
+}
+
+func (u *Updater) push(url string) bool {
 	select {
 	case u.queue <- url:
+		return true
 	default:
 		u.Trigger()
+		return false
 	}
 }
 

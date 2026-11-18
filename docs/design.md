@@ -159,8 +159,10 @@ hosting service count as one host. Every fetch, scheduled or queued, passes a ga
 per domain that allows one fetch at a time with a one second pause between them,
 then takes one of `FEED_WORKERS` slots. A full run hands all feeds of a domain to
 the same worker, so workers do not queue behind each other's gates. Feeds
-subscribed in the web UI are queued and fetched right away by the same pool. The status endpoint shows counts only,
-because feed URLs can hold private tokens.
+subscribed or imported in the web UI, and feeds a client uploads that were never
+fetched, are queued and fetched right away by the same pool. With a schedule,
+the first run starts when the server does. The status endpoint shows counts
+only, because feed URLs can hold private tokens.
 
 ## Web UI
 

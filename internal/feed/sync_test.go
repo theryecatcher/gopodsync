@@ -7,6 +7,7 @@ import (
 	"io"
 	"log/slog"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -207,6 +208,24 @@ func TestQueueAndRunShareDomainGate(t *testing.T) {
 	}
 	if src.minGap < u.hostDelay {
 		t.Errorf("fetches %v apart, want at least %v", src.minGap, u.hostDelay)
+	}
+}
+
+func TestEnqueueNewSkipsFetchedFeeds(t *testing.T) {
+	d := dbtest.New(t)
+	if _, err := d.W.Exec("INSERT INTO feeds (url, last_fetch) VALUES ('https://a.example/feed', 1), ('https://b.example/feed', NULL)"); err != nil {
+		t.Fatal(err)
+	}
+	u := NewUpdater(NewStore(d), &fakeSource{}, 1, 0, slog.New(slog.NewTextHandler(io.Discard, nil)))
+
+	u.EnqueueNew([]string{"https://a.example/feed", "https://b.example/feed", "https://c.example/feed"})
+	close(u.queue)
+	var got []string
+	for url := range u.queue {
+		got = append(got, url)
+	}
+	if !slices.Equal(got, []string{"https://b.example/feed", "https://c.example/feed"}) {
+		t.Errorf("queued %v", got)
 	}
 }
 

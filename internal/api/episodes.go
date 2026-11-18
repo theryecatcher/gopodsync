@@ -78,6 +78,16 @@ func (a *API) uploadEpisodes(w http.ResponseWriter, r *http.Request, u *auth.Use
 	if err := a.subs.AddActions(r.Context(), u.ID, actions); err != nil {
 		return err
 	}
+	// Actions for podcasts the user did not follow subscribe to them.
+	podcasts := []string{}
+	seen := map[string]bool{"": true}
+	for _, n := range normalized {
+		if !seen[n] {
+			seen[n] = true
+			podcasts = append(podcasts, n)
+		}
+	}
+	a.feeds.EnqueueNew(podcasts)
 	WriteJSON(w, http.StatusOK, map[string]any{"timestamp": now.Unix(), "update_urls": updates})
 	return nil
 }

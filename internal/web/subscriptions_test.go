@@ -13,7 +13,8 @@ import (
 
 type recordQueue struct{ ids []int64 }
 
-func (q *recordQueue) Enqueue(id int64) { q.ids = append(q.ids, id) }
+func (q *recordQueue) Enqueue(id int64)    { q.ids = append(q.ids, id) }
+func (q *recordQueue) EnqueueNew([]string) {}
 
 func TestSubscriptionsPage(t *testing.T) {
 	s := newTestServer(t, nil)

@@ -16,17 +16,31 @@ import (
 
 // API serves every gpodder and NextCloud endpoint.
 type API struct {
-	cfg  *config.Config
-	db   *db.DB
-	log  *slog.Logger
-	auth *auth.Resolver
-	subs *subs.Store
+	cfg   *config.Config
+	db    *db.DB
+	log   *slog.Logger
+	auth  *auth.Resolver
+	subs  *subs.Store
+	feeds FeedQueue
 }
+
+// FeedQueue schedules fetches of newly subscribed feeds; feed.Updater
+// implements it.
+type FeedQueue interface {
+	EnqueueNew(urls []string)
+}
+
+type noQueue struct{}
+
+func (noQueue) EnqueueNew([]string) {}
 
 // New returns an API handler.
 func New(cfg *config.Config, d *db.DB, log *slog.Logger, rv *auth.Resolver) *API {
-	return &API{cfg: cfg, db: d, log: log, auth: rv, subs: subs.NewStore(d, cfg.DeviceSyncDefault)}
+	return &API{cfg: cfg, db: d, log: log, auth: rv, subs: subs.NewStore(d, cfg.DeviceSyncDefault), feeds: noQueue{}}
 }
+
+// SetFeedQueue attaches the feed updater.
+func (a *API) SetFeedQueue(q FeedQueue) { a.feeds = q }
 
 // Handles reports whether path, relative to the base URL, is an API path.
 func Handles(path string) bool {

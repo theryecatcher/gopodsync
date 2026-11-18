@@ -3,6 +3,7 @@ package feed
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"time"
 
@@ -33,6 +34,32 @@ func (s *Store) Known(ctx context.Context, url string) (Known, error) {
 		return Known{}, nil
 	}
 	return k, err
+}
+
+// Unfetched returns the urls that were never fetched.
+func (s *Store) Unfetched(ctx context.Context, urls []string) ([]string, error) {
+	if len(urls) == 0 {
+		return nil, nil
+	}
+	list, err := json.Marshal(urls)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.db.R.QueryContext(ctx, `SELECT j.value FROM json_each(?) j
+		LEFT JOIN feeds f ON f.url = j.value WHERE f.last_fetch IS NULL ORDER BY j.key`, string(list))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var u string
+		if err := rows.Scan(&u); err != nil {
+			return nil, err
+		}
+		out = append(out, u)
+	}
+	return out, rows.Err()
 }
 
 // Sync records the outcome of fetching url. On success the feed metadata and

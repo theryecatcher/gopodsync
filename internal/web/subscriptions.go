@@ -6,22 +6,28 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/theryecatcher/gopodsync/internal/api"
 	"github.com/theryecatcher/gopodsync/internal/feedurl"
 	"github.com/theryecatcher/gopodsync/internal/subs"
 )
 
-// FeedQueue schedules a feed fetch for a subscription. The feed updater
-// satisfies it; until one is attached nothing is fetched.
+// FeedQueue schedules feed fetches for the web UI and the API. The feed
+// updater satisfies it; until one is attached nothing is fetched.
 type FeedQueue interface {
 	Enqueue(subscriptionID int64)
+	api.FeedQueue
 }
 
 type noQueue struct{}
 
-func (noQueue) Enqueue(int64) {}
+func (noQueue) Enqueue(int64)       {}
+func (noQueue) EnqueueNew([]string) {}
 
 // SetFeedQueue attaches the feed updater.
-func (s *Server) SetFeedQueue(q FeedQueue) { s.feeds = q }
+func (s *Server) SetFeedQueue(q FeedQueue) {
+	s.feeds = q
+	s.api.SetFeedQueue(q)
+}
 
 func (s *Server) subscriptionsPage(w http.ResponseWriter, r *http.Request) {
 	list, err := s.subs.ListActivity(r.Context(), currentUser(r).ID)

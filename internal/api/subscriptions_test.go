@@ -15,8 +15,14 @@ type changes struct {
 	Timestamp  int64      `json:"timestamp"`
 }
 
+type urlQueue struct{ urls []string }
+
+func (q *urlQueue) EnqueueNew(urls []string) { q.urls = append(q.urls, urls...) }
+
 func TestSubscriptionsV2(t *testing.T) {
 	e := newEnv(t)
+	q := &urlQueue{}
+	e.api.SetFeedQueue(q)
 	w := e.basic("POST", "api/2/subscriptions/alice/phone.json",
 		`{"add":["HTTP://Example.COM:80/feed#x", "https://b.example/rss", "ftp://nope"],"remove":[]}`)
 	if w.Code != 200 {
@@ -26,6 +32,9 @@ func TestSubscriptionsV2(t *testing.T) {
 	want := [][]string{{"HTTP://Example.COM:80/feed#x", "http://example.com/feed"}, {"ftp://nope", ""}}
 	if !reflect.DeepEqual(res.UpdateURLs, want) {
 		t.Errorf("update_urls %v", res.UpdateURLs)
+	}
+	if !reflect.DeepEqual(q.urls, []string{"http://example.com/feed", "https://b.example/rss"}) {
+		t.Errorf("queued %v", q.urls)
 	}
 
 	// The phone gets its own spelling back so it does not subscribe twice.

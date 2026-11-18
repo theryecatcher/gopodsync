@@ -64,6 +64,7 @@ func (a *API) subscriptionsV1(w http.ResponseWriter, r *http.Request, rt Route, 
 		if err := a.subs.ReplaceForDevice(ctx, dev, urls, spelled, ts); err != nil {
 			return err
 		}
+		a.feeds.EnqueueNew(urls)
 		WriteJSON(w, http.StatusOK, map[string]any{"timestamp": ts, "update_urls": updates})
 		return nil
 	}
@@ -160,6 +161,7 @@ func (a *API) subscriptionsV2(w http.ResponseWriter, r *http.Request, rt Route, 
 		if err := a.subs.ApplyChanges(ctx, dev, add, remove, spelled, ts); err != nil {
 			return err
 		}
+		a.feeds.EnqueueNew(add)
 		WriteJSON(w, http.StatusOK, map[string]any{"timestamp": ts, "update_urls": updates})
 		return nil
 	}
