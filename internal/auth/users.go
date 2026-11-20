@@ -98,13 +98,7 @@ func (s *Users) Create(ctx context.Context, name, pw string) (*User, error) {
 	if name == "current" {
 		return nil, &ValidationError{"This username is locked, please choose another one."}
 	}
-	if len(pw) < 8 {
-		return nil, &ValidationError{"Password is too short"}
-	}
-	if len(pw) > 72 {
-		return nil, &ValidationError{"Password is too long"}
-	}
-	hash, err := HashPassword(pw)
+	hash, err := checkAndHash(pw)
 	if err != nil {
 		return nil, err
 	}
@@ -130,6 +124,38 @@ func (s *Users) Create(ctx context.Context, name, pw string) (*User, error) {
 		return nil, err
 	}
 	return &User{ID: id, Name: name, Password: hash}, nil
+}
+
+func checkAndHash(pw string) (string, error) {
+	if len(pw) < 8 {
+		return "", &ValidationError{"Password is too short"}
+	}
+	if len(pw) > 72 {
+		return "", &ValidationError{"Password is too long"}
+	}
+	return HashPassword(pw)
+}
+
+// SetPassword replaces a user's password and ends its sessions. App
+// passwords keep working.
+func (s *Users) SetPassword(ctx context.Context, id int64, pw string) error {
+	hash, err := checkAndHash(pw)
+	if err != nil {
+		return err
+	}
+	return s.db.Tx(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, "UPDATE users SET password = ? WHERE id = ?", hash, id); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, "DELETE FROM sessions WHERE user = ?", id)
+		return err
+	})
+}
+
+// Delete removes a user and everything it owns.
+func (s *Users) Delete(ctx context.Context, id int64) error {
+	_, err := s.db.W.ExecContext(ctx, "DELETE FROM users WHERE id = ?", id)
+	return err
 }
 
 // SetToken stores a gPodder desktop token, or clears it when token is "".
