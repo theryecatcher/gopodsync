@@ -155,13 +155,13 @@ func TestResolveBaseURL(t *testing.T) {
 	}
 }
 
-// TestReadmeListsEveryVariable keeps the README table in sync with Parse.
-func TestReadmeListsEveryVariable(t *testing.T) {
+// TestDocsListEveryVariable keeps docs/configuration.md in sync with Parse.
+func TestDocsListEveryVariable(t *testing.T) {
 	src, err := os.ReadFile("config.go")
 	if err != nil {
 		t.Fatal(err)
 	}
-	readme, err := os.ReadFile("../../README.md")
+	doc, err := os.ReadFile("../../docs/configuration.md")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -170,8 +170,8 @@ func TestReadmeListsEveryVariable(t *testing.T) {
 		t.Fatalf("found only %d variables in config.go", len(vars))
 	}
 	for _, m := range vars {
-		if !bytes.Contains(readme, []byte("| `"+string(m[1])+"` |")) {
-			t.Errorf("README misses %s", m[1])
+		if !bytes.Contains(doc, []byte("| `"+string(m[1])+"` |")) {
+			t.Errorf("docs/configuration.md misses %s", m[1])
 		}
 	}
 }

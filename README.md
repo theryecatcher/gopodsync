@@ -31,17 +31,16 @@ docker compose up -d
 docker compose exec gopodsync /gopodsync create-user alice
 ```
 
-Open http://localhost:8080, log in, and point your podcast app at the address
-shown on the home page. With no users yet, the web UI also lets the first visitor
-register.
+Open http://localhost:8080, log in, and point your podcast app at the sync URL
+shown on the home page. With rootless podman, use
+`podman unshare chown 65532:65532 data` and `podman compose up -d` instead.
 
-The image runs as uid 65532. Either give the `data` directory to that uid as
-above, or set `user:` in `docker-compose.yml` to your own uid.
-
-With rootless podman, `podman compose` runs the same file, but set the owner
-inside podman's user namespace with `podman unshare chown 65532:65532 data`
-instead of sudo. Setting `user:` does not help there, since podman maps container
-ids to subordinate ids on the host.
+* [Installation](docs/install.md) covers Docker and podman, reverse proxies,
+  upgrades and backups.
+* [Configuration](docs/configuration.md) lists every environment variable,
+  including sign in with an OpenID Connect provider.
+* [Using gopodsync](docs/usage.md) covers accounts, adding podcasts and
+  connecting several apps.
 
 ## Running the binary
 
@@ -51,71 +50,8 @@ DATA_ROOT=./data ./bin/gopodsync create-user alice
 DATA_ROOT=./data ./bin/gopodsync serve
 ```
 
-## Configuration
-
-Everything is configured through environment variables.
-
-| Variable | Default | Meaning |
-|---|---|---|
-| `LISTEN` | `:8080` | Address of the HTTP server |
-| `DATA_ROOT` | `/data` | Directory for the database and the generated secret |
-| `DB_FILE` | `$DATA_ROOT/data.sqlite` | SQLite database file |
-| `BASE_URL` | derived from the request | Public URL, for example `https://pod.example.org/sync/`; set it when serving under a sub path |
-| `TRUST_PROXY` | `false` | Trust `X-Forwarded-For`, `X-Real-IP`, `X-Forwarded-Proto` and `X-Forwarded-Host` |
-| `TITLE` | `gopodsync` | Name shown in the web UI |
-| `ENABLE_SUBSCRIPTIONS` | `false` | Allow anyone to register; the first account can always register |
-| `DISABLE_USER_METADATA_UPDATE` | `false` | Hide the manual feed update page |
-| `FEED_UPDATE_INTERVAL` | `1h` | How often feeds needing an update are fetched; `0` disables the schedule |
-| `FEED_WORKERS` | `4` | Concurrent feed fetches, never more than one per domain |
-| `ALLOW_PRIVATE_FEEDS` | `false` | Allow feeds on loopback and private addresses |
-| `DEVICE_SYNC_DEFAULT` | `true` | New devices join the user's sync group and inherit its subscriptions |
-| `COMPACT_INTERVAL` | `0` | How often to compact play actions older than 30 days; `0` disables |
-| `SQLITE_JOURNAL_MODE` | `WAL` | SQLite journal mode |
-| `LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error` |
-| `LOG_FORMAT` | `text` | `text` or `json` |
-| `METRICS_LISTEN` | empty | Address of the Prometheus listener such as `127.0.0.1:9100`, off when empty |
-| `SECRET_KEY` | generated | Key for captcha and sign in signatures; generated into `$DATA_ROOT/secret` when unset |
-| `OIDC_ISSUER` | empty | Issuer URL of an OpenID Connect provider, exactly as the provider reports it; sign in with it is off when empty |
-| `OIDC_CLIENT_ID` | empty | Client id registered at the provider |
-| `OIDC_CLIENT_SECRET` | empty | Client secret, empty for a public client |
-| `OIDC_NAME` | `single sign-on` | Provider name on the login button, such as `Authelia` |
-| `DISABLE_PASSWORD_LOGIN` | `false` | Hide the password form and registration in the web UI; needs `OIDC_ISSUER` |
-
-Behind a reverse proxy set `TRUST_PROXY=true`. Otherwise every client appears
-with the proxy's address, and the per address login rate limit (50 failures a
-minute, 10 per user and address) applies to all of them at once.
-
-## Sign in with an OpenID Connect provider
-
-Any OpenID Connect provider works, such as Authelia, Authentik, Keycloak,
-Kanidm, Pocket ID or Google. Register a confidential client with the
-authorization code flow, the scopes `openid profile email`, and the redirect
-URI `<your sync URL>oidc/callback`, then set `OIDC_ISSUER`, `OIDC_CLIENT_ID` and
-`OIDC_CLIENT_SECRET`. Set `BASE_URL` too, so the redirect URI does not depend on
-how a request reached the server.
-
-The login page then shows a sign in button. The first sign in creates an
-account named after `preferred_username` or the email address, with a number
-added when the name is taken, so decide who may use gopodsync in the provider.
-Existing users can link their provider account on the Devices page; they need
-to do so before `DISABLE_PASSWORD_LOGIN` is turned on, or their next sign in
-creates a new account.
-
-Accounts created this way have no password. Podcast apps use app passwords or
-the NextCloud login flow, which signs in through the browser. With
-`DISABLE_PASSWORD_LOGIN` the web UI only offers the provider; the API still
-accepts account passwords from apps, but a session from its login endpoint never
-opens the web UI.
-
-## Setting up clients
-
-| Client | Setting |
-|---|---|
-| AntennaPod, gpodder.net mode | Server: your sync URL. Username and password, or an app password (the only choice for accounts created by sign in with a provider) |
-| AntennaPod, NextCloud mode | Server: your sync URL. AntennaPod opens a browser to log in and allow access |
-| Kasts | gpodder.net or NextCloud mode, as above |
-| gPodder desktop | Enable the gPodder username on the home page and use it with any password |
-| Anything else | Create an app password on the Devices page |
+Everything is configured through environment variables; see
+[docs/configuration.md](docs/configuration.md).
 
 ## API
 
@@ -145,14 +81,6 @@ for behaviour and the few deviations.
   run again. The web form takes files up to 10 MB, roughly 50,000 actions; use
   the command for larger exports.
 
-## Metrics
-
-With `METRICS_LISTEN=127.0.0.1:9100` a Prometheus endpoint is served at `/metrics`: request
-counts and durations by route pattern, failed logins, feed fetch results and
-timing, the last feed run, and row counts and database size refreshed at most
-every 30 seconds. The listener has no authentication, so bind it to a private
-address.
-
 ## Commands
 
 | Command | Purpose |
@@ -168,6 +96,8 @@ address.
 
 ## Documentation
 
+* [docs/install.md](docs/install.md), [docs/configuration.md](docs/configuration.md)
+  and [docs/usage.md](docs/usage.md) are the user guides
 * [docs/design.md](docs/design.md) covers the architecture, schema and sync model
 * [docs/development.md](docs/development.md) covers building, testing and conventions
 * [docs/api.md](docs/api.md) covers API behaviour
