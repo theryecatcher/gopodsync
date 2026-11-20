@@ -26,6 +26,8 @@ func commands() []command {
 		{"export", "export a user as JSON", runExport},
 		{"import", "import OPML or JSON into a user", runImport},
 		{"create-user", "create a user", runCreateUser},
+		{"set-password", "change a user's password", runSetPassword},
+		{"delete-user", "delete a user and all its data", runDeleteUser},
 		{"compact", "remove superseded play actions", runCompact},
 		{"healthcheck", "probe the local server", runHealthcheck},
 		{"version", "print version", runVersion},

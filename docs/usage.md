@@ -159,8 +159,8 @@ month, the podcasts you play most, and which device reported what.
 ## When something does not sync
 
 * **The app says the login failed.** Check the server address against the sync
-  URL on the home page, including any path. gopodsync cannot reset a
-  forgotten password yet, so keep it in a password manager. An app password works only for
+  URL on the home page, including any path. If you forgot your password,
+  whoever runs the server can set a new one. An app password works only for
   the account that created it. After 10 failed attempts in a minute the
   server refuses that username from your address for a while.
 * **A podcast shows only its URL.** The feed could not be fetched yet or is

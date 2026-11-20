@@ -87,6 +87,8 @@ for behaviour and the few deviations.
 |---|---|
 | `gopodsync serve` | Run the server (default) |
 | `gopodsync create-user [--password-stdin] NAME` | Create an account |
+| `gopodsync set-password [--password-stdin] NAME` | Reset a password and log the account out; app passwords keep working |
+| `gopodsync delete-user [--yes] NAME` | Delete an account with all its devices, subscriptions and history |
 | `gopodsync update-feeds` | Fetch every feed that needs it once; non zero exit if any failed |
 | `gopodsync export --user NAME [-o FILE]` | JSON export |
 | `gopodsync import --user NAME [--format opml or json] FILE` | Import |

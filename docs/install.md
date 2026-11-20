@@ -185,7 +185,22 @@ docker compose exec gopodsync /gopodsync update-feeds
 docker compose exec gopodsync /gopodsync compact --dry-run
 ```
 
-There is no command to reset a password or delete an account yet.
+To reset a forgotten password, or give an account made through the provider
+a password, run `set-password`. It logs the account out everywhere, while its
+app passwords keep working.
+
+```sh
+docker compose exec gopodsync /gopodsync set-password alice
+```
+
+`delete-user` removes an account with all its devices, subscriptions and
+listening history. It asks you to type the name again; pass `--yes` in
+scripts. Deleting the last account opens registration to the next visitor,
+as on a new server.
+
+```sh
+docker compose exec gopodsync /gopodsync delete-user alice
+```
 
 ## Next steps
 
