@@ -118,7 +118,7 @@ browser to sign in.
 | `FEED_UPDATE_INTERVAL` | `1h` | How often feeds needing an update are fetched; `0` disables the schedule |
 | `FEED_WORKERS` | `4` | Concurrent feed fetches, never more than one per domain |
 | `ALLOW_PRIVATE_FEEDS` | `false` | Allow feeds on loopback and private addresses |
-| `DISABLE_USER_METADATA_UPDATE` | `false` | Hide the manual feed update page |
+| `DISABLE_USER_METADATA_UPDATE` | `false` | Hide the manual feed update page and the refresh button on podcast pages |
 
 gopodsync fetches feeds for titles, artwork and episode lists in the web UI and
 for the episode updates API. Apps download episodes from the podcast's own
@@ -141,7 +141,8 @@ addresses are refused, so users cannot make the server probe your network. Set
 `ALLOW_PRIVATE_FEEDS=true` when you host podcasts on your own network.
 
 `DISABLE_USER_METADATA_UPDATE` hides **Update all feeds** in the web UI, which
-starts a run for every user's feeds.
+starts a run for every user's feeds, and **Refresh** on each podcast's page,
+which fetches that one feed whether or not it needs it.
 
 ## Maintenance
 

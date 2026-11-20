@@ -1,6 +1,8 @@
 package web
 
 import (
+	"net/url"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -32,6 +34,16 @@ func TestFeedPage(t *testing.T) {
 	}
 	if code, _ := b.get("/feed?id=3"); code != 404 {
 		t.Errorf("other user's feed: %d", code)
+	}
+
+	q := &recordQueue{}
+	s.SetFeedQueue(q)
+	b.get("/feed?id=2")
+	if _, page := b.post("/feed/refresh", url.Values{"id": {"2"}}); !strings.Contains(page, "Refreshing") || !slices.Equal(q.ids, []int64{2}) {
+		t.Errorf("refresh queued %v: %s", q.ids, page)
+	}
+	if code, _ := b.post("/feed/refresh", url.Values{"id": {"3"}}); code != 404 || len(q.ids) != 1 {
+		t.Errorf("refreshed another user's feed: %d %v", code, q.ids)
 	}
 }
 

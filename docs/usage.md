@@ -67,13 +67,14 @@ gopodsync fetches each new podcast right away, so its title, artwork and
 episodes appear in the web UI within a few seconds. Until the fetch finishes
 the podcast is listed by its feed URL. Later, a feed is checked again after
 one of your apps reports downloading an episode of it, on the next scheduled
-run. If you only stream, new episodes may show up in the web UI late or not
-at all; your apps check the feeds themselves and are not affected.
+run. If you only stream, new episodes may show up in the web UI late; your
+apps check the feeds themselves and are not affected. **Refresh** on a
+podcast's page fetches it right away.
 
 Click a podcast to see its episodes and how far you got in each. **Play**
 plays an episode in the browser; the position syncs to your apps like any
-other player. **List sync actions** shows every action your apps reported for
-the podcast.
+other player. **Refresh** fetches the feed again for new episodes. **List sync
+actions** shows every action your apps reported for the podcast.
 
 To unsubscribe, choose **✕** next to the podcast on **Subscriptions**. That
 removes it from every app. Removing it in one app removes it from the apps

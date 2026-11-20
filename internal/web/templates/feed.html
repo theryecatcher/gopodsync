@@ -1,9 +1,10 @@
 {{define "content"}}
 {{$sub := .Data.Subscription}}
-<p class="center">
+<div class="center">
 	<a href="{{.Base}}subscriptions" class="btn sm" aria-label="Go back">&larr; Back</a>
 	<a href="{{.Base}}feed?id={{$sub.ID}}&amp;actions" class="btn sm">List sync actions</a>
-</p>
+	{{if .Data.CanRefresh}}<form method="post" action="{{.Base}}feed/refresh" class="inline-form"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="id" value="{{$sub.ID}}"><button type="submit" class="btn sm">Refresh</button></form>{{end}}
+</div>
 
 {{if $sub.Title}}
 <article class="feed">

@@ -108,6 +108,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /subscriptions", s.requireUser(s.subscriptionsPage))
 	s.mux.HandleFunc("POST /subscriptions", s.requireUser(s.updateSubscriptions))
 	s.mux.HandleFunc("GET /feed", s.requireUser(s.feedPage))
+	s.mux.HandleFunc("POST /feed/refresh", s.requireUser(s.refreshFeed))
 	s.mux.HandleFunc("GET /devices", s.requireUser(s.devicesPage))
 	s.mux.HandleFunc("POST /devices", s.requireUser(s.updateDevices))
 	s.mux.HandleFunc("GET /update", s.requireUser(s.updatePage))

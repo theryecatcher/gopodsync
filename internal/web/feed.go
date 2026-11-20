@@ -44,5 +44,27 @@ func (s *Server) feedPage(w http.ResponseWriter, r *http.Request) {
 	s.render(w, r, http.StatusOK, "feed", struct {
 		Subscription *subs.Subscription
 		Episodes     []subs.EpisodeView
-	}{sub, episodes})
+		CanRefresh   bool
+	}{sub, episodes, !s.cfg.DisableUserMetadataUpdate})
+}
+
+// refreshFeed fetches one feed now, even when the schedule sees no reason to.
+func (s *Server) refreshFeed(w http.ResponseWriter, r *http.Request) {
+	if s.cfg.DisableUserMetadataUpdate {
+		s.renderError(w, r, http.StatusForbidden, "Feed updates are disabled on this server.")
+		return
+	}
+	id, _ := strconv.ParseInt(r.PostFormValue("id"), 10, 64)
+	sub, err := s.subs.Get(r.Context(), currentUser(r).ID, id)
+	if errors.Is(err, subs.ErrNoSubscription) {
+		s.renderError(w, r, http.StatusNotFound, "Feed not found.")
+		return
+	}
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	s.feeds.Enqueue(sub.ID)
+	s.setFlash(w, r, "Refreshing. Reload the page in a few seconds to see new episodes.", false)
+	s.redirect(w, r, "feed?id="+strconv.FormatInt(sub.ID, 10))
 }
