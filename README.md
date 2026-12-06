@@ -1,6 +1,6 @@
 # gopodsync
 
-A self hosted podcast synchronization server. It speaks the gpodder.net API and
+A self-hosted podcast synchronization server. It speaks the gpodder.net API and
 the NextCloud gPodder Sync API, so AntennaPod, gPodder, Kasts, Podcast Addict and
 other clients keep your subscriptions and listening positions in sync across
 devices. It ships as one static binary and a small Docker image backed by SQLite.
@@ -11,11 +11,12 @@ devices. It ships as one static binary and a small Docker image backed by SQLite
   updates and device synchronization
 * NextCloud gPodder Sync API with the login flow v2 and real, revocable app
   passwords
-* Per device subscriptions with sync groups; new devices join the user's group by
+* OpenID Connect sign-in, optionally without password login in the web UI
+* Per-device subscriptions with sync groups; new devices join the user's group by
   default
 * Feed URL normalization with `update_urls`, while each device keeps getting back
   the spelling it sent
-* Background feed fetching with conditional GET, per domain politeness, SSRF
+* Background feed fetching with conditional GET, per-domain politeness, SSRF
   protection and retries after failures
 * Web UI to manage subscriptions, devices and app passwords, play episodes in the
   browser and see listening statistics
@@ -89,7 +90,7 @@ for behaviour and the few deviations.
 | `gopodsync create-user [--password-stdin] NAME` | Create an account |
 | `gopodsync set-password [--password-stdin] NAME` | Reset a password and log the account out; app passwords keep working |
 | `gopodsync delete-user [--yes] NAME` | Delete an account with all its devices, subscriptions and history |
-| `gopodsync update-feeds` | Fetch every feed that needs it once; non zero exit if any failed |
+| `gopodsync update-feeds` | Fetch every feed that needs it once; non-zero exit if any failed |
 | `gopodsync export --user NAME [-o FILE]` | JSON export |
 | `gopodsync import --user NAME [--format opml or json] FILE` | Import |
 | `gopodsync compact [--older-than 720h] [--dry-run]` | Remove superseded play actions |

@@ -32,6 +32,13 @@ LOG_LEVEL=debug ./bin/gopodsync serve
 BASE=http://127.0.0.1:8080 SMOKE_USER=dev SMOKE_PASS=devpassword sh scripts/smoke.sh
 ```
 
+`scripts/build-image.sh` builds the working tree into a container image with
+podman or docker:
+
+```sh
+./scripts/build-image.sh --podman   # or --docker
+```
+
 ## Tests
 
 Every test gets its own temporary database through `dbtest.New(t)`, migrated
@@ -64,5 +71,5 @@ Keep tables `STRICT`.
 
 ## Releases
 
-Tag `vX.Y.Z` and push the tag. CI builds and pushes the multi arch image to
+Tag `vX.Y.Z` and push the tag. CI builds and pushes the multi-arch image to
 `ghcr.io/<owner>/gopodsync` and the release workflow attaches binaries.

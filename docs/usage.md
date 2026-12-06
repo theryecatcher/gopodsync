@@ -95,8 +95,7 @@ password where you can.
 | Other apps | Look for gpodder.net or Nextcloud gPodder Sync, sometimes called a custom server. Use an app password. |
 
 After the first sync, the app's subscriptions and yours are merged in most
-apps. Apps show
-up under **Devices** with the time they last synced.
+apps. Apps show up under **Devices** with the time they last synced.
 
 ### Nextcloud login in the browser
 
