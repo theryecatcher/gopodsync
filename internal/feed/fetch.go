@@ -67,7 +67,14 @@ func NewFetcher(allowPrivate bool) *Fetcher {
 				return nil
 			},
 		},
-		maxBody: 20 << 20,
+		maxBody: 50 << 20,
+	}
+}
+
+// SetMaxBody overrides the maximum accepted feed response size in bytes.
+func (f *Fetcher) SetMaxBody(n int64) {
+	if n > 0 {
+		f.maxBody = n
 	}
 }
 

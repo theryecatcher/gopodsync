@@ -27,6 +27,7 @@ type Config struct {
 	DisableUserMetadataUpdate bool
 	FeedUpdateInterval        time.Duration
 	FeedWorkers               int
+	FeedMaxBodyMB             int
 	AllowPrivateFeeds         bool
 	DeviceSyncDefault         bool
 	CompactInterval           time.Duration
@@ -69,6 +70,7 @@ func Parse(lookup LookupFunc) (*Config, error) {
 		DisableUserMetadataUpdate: p.bool("DISABLE_USER_METADATA_UPDATE", false),
 		FeedUpdateInterval:        p.duration("FEED_UPDATE_INTERVAL", time.Hour),
 		FeedWorkers:               p.int("FEED_WORKERS", 4),
+		FeedMaxBodyMB:             p.int("FEED_MAX_BODY_MB", 50),
 		AllowPrivateFeeds:         p.bool("ALLOW_PRIVATE_FEEDS", false),
 		DeviceSyncDefault:         p.bool("DEVICE_SYNC_DEFAULT", true),
 		CompactInterval:           p.duration("COMPACT_INTERVAL", 0),
@@ -113,6 +115,9 @@ func (c *Config) validate() error {
 	}
 	if c.FeedWorkers < 1 {
 		return errors.New("FEED_WORKERS: must be at least 1")
+	}
+	if c.FeedMaxBodyMB < 1 {
+		return errors.New("FEED_MAX_BODY_MB: must be at least 1")
 	}
 	if c.FeedUpdateInterval < 0 || c.CompactInterval < 0 {
 		return errors.New("intervals must not be negative")

@@ -150,7 +150,7 @@ more than six hours ago. Clients download new episodes, so their actions drive
 refreshes and idle feeds are left alone.
 
 The fetcher refuses non public addresses after DNS resolution (including
-redirects, NAT64 and 6to4 embeddings), caps bodies at 20 MB, follows up to 5
+redirects, NAT64 and 6to4 embeddings), caps bodies at 50 MB by default (`FEED_MAX_BODY_MB`), follows up to 5
 redirects and sends `If-None-Match` and `If-Modified-Since`. Parsing uses gofeed
 and falls back to a tolerant extractor for broken XML.
 

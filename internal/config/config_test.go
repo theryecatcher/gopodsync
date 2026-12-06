@@ -25,8 +25,8 @@ func TestDefaults(t *testing.T) {
 	if c.Listen != ":8080" || c.DataRoot != "/data" || c.DBFile != "/data/data.sqlite" {
 		t.Errorf("paths: %+v", c)
 	}
-	if c.FeedUpdateInterval != time.Hour || c.FeedWorkers != 4 {
-		t.Errorf("feeds: %v %d", c.FeedUpdateInterval, c.FeedWorkers)
+	if c.FeedUpdateInterval != time.Hour || c.FeedWorkers != 4 || c.FeedMaxBodyMB != 50 {
+		t.Errorf("feeds: %v %d %d", c.FeedUpdateInterval, c.FeedWorkers, c.FeedMaxBodyMB)
 	}
 	if !c.DeviceSyncDefault || c.EnableSubscriptions || c.TrustProxy || c.Title != "gopodsync" {
 		t.Errorf("bools: %+v", c)
@@ -81,6 +81,7 @@ func TestInvalid(t *testing.T) {
 		{"TRUST_PROXY": "maybe"},
 		{"FEED_WORKERS": "x"},
 		{"FEED_WORKERS": "0"},
+		{"FEED_MAX_BODY_MB": "0"},
 		{"SQLITE_JOURNAL_MODE": "fast"},
 		{"LOG_LEVEL": "loud"},
 		{"LOG_FORMAT": "xml"},

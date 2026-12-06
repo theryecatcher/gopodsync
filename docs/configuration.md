@@ -117,6 +117,7 @@ browser to sign in.
 |---|---|---|
 | `FEED_UPDATE_INTERVAL` | `1h` | How often feeds needing an update are fetched; `0` disables the schedule |
 | `FEED_WORKERS` | `4` | Concurrent feed fetches, never more than one per domain |
+| `FEED_MAX_BODY_MB` | `50` | Maximum feed response size in megabytes |
 | `ALLOW_PRIVATE_FEEDS` | `false` | Allow feeds on loopback and private addresses |
 | `DISABLE_USER_METADATA_UPDATE` | `false` | Hide the manual feed update page and the refresh button on podcast pages |
 

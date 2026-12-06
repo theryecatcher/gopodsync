@@ -113,5 +113,7 @@ func runServe(ctx context.Context, _ []string) error {
 }
 
 func newUpdater(cfg *config.Config, d *db.DB, log *slog.Logger) *feed.Updater {
-	return feed.NewUpdater(feed.NewStore(d), feed.NewFetcher(cfg.AllowPrivateFeeds), cfg.FeedWorkers, cfg.FeedUpdateInterval, log)
+	f := feed.NewFetcher(cfg.AllowPrivateFeeds)
+	f.SetMaxBody(int64(cfg.FeedMaxBodyMB) << 20)
+	return feed.NewUpdater(feed.NewStore(d), f, cfg.FeedWorkers, cfg.FeedUpdateInterval, log)
 }
