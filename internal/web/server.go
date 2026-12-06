@@ -219,7 +219,11 @@ func (s *Server) logRequests(next http.Handler) http.Handler {
 		if info.User != "" {
 			attrs = append(attrs, "user", info.User)
 		}
-		s.log.InfoContext(r.Context(), "request", attrs...)
+		if route == "GET /healthz" && sw.status == http.StatusOK {
+			s.log.DebugContext(r.Context(), "request", attrs...)
+		} else {
+			s.log.InfoContext(r.Context(), "request", attrs...)
+		}
 		if s.obs != nil {
 			s.obs.ObserveHTTP(r.Method, route, sw.status, time.Since(start))
 		}
