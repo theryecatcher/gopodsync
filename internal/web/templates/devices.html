@@ -2,6 +2,7 @@
 <div class="page-head">
 	<div class="page-head-left">
 		<h2>Devices</h2>
+		<p class="help">Devices in the same sync group share subscription changes; playback positions always sync across all devices.</p>
 	</div>
 </div>
 
@@ -14,7 +15,7 @@
 			<th scope="col">Type</th>
 			<th scope="col">Last seen</th>
 			<th scope="col">Subscriptions</th>
-			<th scope="col">Sync</th>
+			<th scope="col">Subscription sync</th>
 			<th scope="col" class="col-actions"></th>
 		</tr>
 	</thead>
@@ -34,11 +35,12 @@
 			<td>{{if .LastSeen.IsZero}}never{{else}}<time datetime="{{isoDate .LastSeen}}">{{relativeDate .LastSeen}}</time>{{end}}</td>
 			<td>{{.Subscriptions}}</td>
 			<td>
-				<form method="post" action="{{$.Base}}devices" class="inline-form">
+				<form method="post" action="{{$.Base}}devices" class="inline-form sync-cell">
 					<input type="hidden" name="csrf" value="{{$.CSRF}}">
 					<input type="hidden" name="device" value="{{.DeviceID}}">
 					{{if .SyncGroup}}
-					<span class="sync-badge">Group {{.SyncGroup}}</span><button type="submit" name="do" value="unsync" class="btn sm btn-secondary">Stop sync</button>
+					<span class="sync-badge" title="Shares subscriptions with other devices in Group {{.SyncGroup}}">Group {{.SyncGroup}}</span>
+					<button type="submit" name="do" value="unsync" class="btn sm btn-secondary">Stop sync</button>
 					{{else}}
 					<button type="submit" name="do" value="sync" class="btn sm btn-secondary">Sync with all</button>
 					{{end}}

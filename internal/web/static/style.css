@@ -748,16 +748,23 @@ table tr.disabled progress {
 	color: var(--text-muted);
 }
 
+.sync-cell {
+	flex-wrap: nowrap;
+	white-space: nowrap;
+	gap: 0.5rem;
+}
+
 .sync-badge {
 	display: inline-block;
 	font-size: 0.8rem;
 	font-weight: 550;
-	padding: 0.18rem 0.5rem;
+	padding: 0.18rem 0.55rem;
 	border-radius: 999px;
 	background: var(--accent-soft);
 	color: var(--accent);
 	border: 1px solid var(--accent-border);
-	margin-right: 0.35rem;
+	white-space: nowrap;
+	flex-shrink: 0;
 }
 
 .status-badge {
