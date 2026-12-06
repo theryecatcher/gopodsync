@@ -22,16 +22,17 @@ type Subscription struct {
 	Website     string
 	Description string
 	ImageURL    string
+	LastError   string
 	Deleted     bool
 	Changed     int64
 }
 
 const subColumns = `s.id, s.url, COALESCE(s.feed, 0), COALESCE(f.title, ''), COALESCE(f.website, ''),
-	COALESCE(f.description, ''), COALESCE(f.image_url, ''), s.deleted, s.changed`
+	COALESCE(f.description, ''), COALESCE(f.image_url, ''), COALESCE(f.last_error, ''), s.deleted, s.changed`
 
 // deviceSubColumns is subColumns with the URL as the device knows it.
 const deviceSubColumns = `s.id, COALESCE(ds.client_url, s.url), COALESCE(s.feed, 0), COALESCE(f.title, ''), COALESCE(f.website, ''),
-	COALESCE(f.description, ''), COALESCE(f.image_url, ''), s.deleted, s.changed`
+	COALESCE(f.description, ''), COALESCE(f.image_url, ''), COALESCE(f.last_error, ''), s.deleted, s.changed`
 
 func scanSubs(rows *sql.Rows, err error) ([]Subscription, error) {
 	if err != nil {
@@ -41,7 +42,7 @@ func scanSubs(rows *sql.Rows, err error) ([]Subscription, error) {
 	var out []Subscription
 	for rows.Next() {
 		var s Subscription
-		if err := rows.Scan(&s.ID, &s.URL, &s.FeedID, &s.Title, &s.Website, &s.Description, &s.ImageURL, &s.Deleted, &s.Changed); err != nil {
+		if err := rows.Scan(&s.ID, &s.URL, &s.FeedID, &s.Title, &s.Website, &s.Description, &s.ImageURL, &s.LastError, &s.Deleted, &s.Changed); err != nil {
 			return nil, err
 		}
 		out = append(out, s)
@@ -332,14 +333,15 @@ type Activity struct {
 	LastChange int64
 }
 
-// ListActivity returns the user's active subscriptions, most recently used first.
+// ListActivity returns the user's active subscriptions, failed feeds first
+// and then most recently used.
 func (s *Store) ListActivity(ctx context.Context, userID int64) ([]Activity, error) {
 	rows, err := s.db.R.QueryContext(ctx, `SELECT `+subColumns+`,
 			(SELECT count(*) FROM episode_actions a WHERE a.subscription = s.id),
 			max(s.changed, COALESCE((SELECT max(a.uploaded) FROM episode_actions a WHERE a.subscription = s.id), 0)) AS last
 		FROM subscriptions s LEFT JOIN feeds f ON f.id = s.feed
 		WHERE s.user = ? AND s.deleted = 0
-		ORDER BY last DESC, s.id`, userID)
+		ORDER BY CASE WHEN COALESCE(f.last_error, '') != '' THEN 0 ELSE 1 END, last DESC, s.id`, userID)
 	if err != nil {
 		return nil, err
 	}
@@ -347,7 +349,7 @@ func (s *Store) ListActivity(ctx context.Context, userID int64) ([]Activity, err
 	var out []Activity
 	for rows.Next() {
 		var a Activity
-		if err := rows.Scan(&a.ID, &a.URL, &a.FeedID, &a.Title, &a.Website, &a.Description, &a.ImageURL, &a.Deleted, &a.Changed,
+		if err := rows.Scan(&a.ID, &a.URL, &a.FeedID, &a.Title, &a.Website, &a.Description, &a.ImageURL, &a.LastError, &a.Deleted, &a.Changed,
 			&a.Actions, &a.LastChange); err != nil {
 			return nil, err
 		}

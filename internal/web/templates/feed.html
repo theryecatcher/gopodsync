@@ -10,6 +10,8 @@
 	</div>
 </div>
 
+{{with $sub.LastError}}<p class="notice-warn">Last feed fetch failed: {{.}}</p>{{end}}
+
 {{if $sub.Title}}
 <article class="card feed">
 	{{with $sub.ImageURL}}<figure><img src="{{.}}" alt=""></figure>{{end}}

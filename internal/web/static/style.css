@@ -760,6 +760,34 @@ table tr.disabled progress {
 	margin-right: 0.35rem;
 }
 
+.status-badge {
+	display: inline-block;
+	font-size: 0.75rem;
+	font-weight: 550;
+	line-height: 1.2;
+	padding: 0.16rem 0.48rem;
+	border-radius: 999px;
+	margin-left: 0.45rem;
+	white-space: nowrap;
+	vertical-align: middle;
+}
+
+.status-error {
+	background: var(--danger-soft);
+	color: var(--danger);
+	border: 1px solid var(--danger-border);
+}
+
+.notice-warn {
+	background: var(--danger-soft);
+	color: var(--danger);
+	border: 1px solid var(--danger-border);
+	border-radius: var(--radius);
+	padding: 0.7rem 0.95rem;
+	font-size: 0.9rem;
+	margin: 0 0 1.25rem;
+}
+
 /* Progress & meter */
 progress[value] {
 	appearance: none;

@@ -12,7 +12,7 @@ func (s *Store) Get(ctx context.Context, userID, subID int64) (*Subscription, er
 	err := s.db.R.QueryRowContext(ctx, `SELECT `+subColumns+`
 		FROM subscriptions s LEFT JOIN feeds f ON f.id = s.feed
 		WHERE s.id = ? AND s.user = ?`, subID, userID).
-		Scan(&sub.ID, &sub.URL, &sub.FeedID, &sub.Title, &sub.Website, &sub.Description, &sub.ImageURL, &sub.Deleted, &sub.Changed)
+		Scan(&sub.ID, &sub.URL, &sub.FeedID, &sub.Title, &sub.Website, &sub.Description, &sub.ImageURL, &sub.LastError, &sub.Deleted, &sub.Changed)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNoSubscription
 	}

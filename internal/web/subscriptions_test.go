@@ -43,6 +43,26 @@ func TestSubscriptionsPage(t *testing.T) {
 	}
 }
 
+func TestFailedFeedsBubbleUp(t *testing.T) {
+	s := newTestServer(t, nil)
+	b := loggedIn(t, s)
+	d := s.db
+	d.W.Exec("INSERT INTO feeds (id, url, title, last_error) VALUES (1, 'https://ok.example/feed', 'Healthy Pod', NULL), (2, 'https://dead.example/feed', 'Broken Pod', 'HTTP 404')")
+	d.W.Exec("INSERT INTO subscriptions (id, user, url, feed, changed) VALUES (1, 1, 'https://ok.example/feed', 1, 200), (2, 1, 'https://dead.example/feed', 2, 100)")
+
+	code, page := b.get("/subscriptions")
+	if code != 200 || !strings.Contains(page, "Fetch failed") || !strings.Contains(page, `title="HTTP 404"`) {
+		t.Fatalf("failed badge missing (%d): %s", code, page)
+	}
+	if strings.Index(page, "Broken Pod") > strings.Index(page, "Healthy Pod") {
+		t.Errorf("failed feed did not bubble above healthy feed")
+	}
+	code, feedPage := b.get("/feed?id=2")
+	if code != 200 || !strings.Contains(feedPage, "Last feed fetch failed: HTTP 404") {
+		t.Fatalf("feed error notice missing (%d): %s", code, feedPage)
+	}
+}
+
 func TestImportUpload(t *testing.T) {
 	s := newTestServer(t, nil)
 	q := &recordQueue{}

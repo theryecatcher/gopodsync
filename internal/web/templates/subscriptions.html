@@ -51,7 +51,7 @@
 	<tbody>
 	{{range .Data.Subscriptions}}
 		<tr>
-			<th scope="row"><a href="{{$.Base}}feed?id={{.ID}}">{{if .Title}}{{.Title}}{{else}}{{.URL}}{{end}}</a></th>
+			<th scope="row"><a href="{{$.Base}}feed?id={{.ID}}">{{if .Title}}{{.Title}}{{else}}{{.URL}}{{end}}</a>{{if .LastError}} <span class="status-badge status-error" title="{{.LastError}}">Fetch failed</span>{{end}}</th>
 			<td><time datetime="{{isoDate (unix .LastChange)}}">{{relativeDate (unix .LastChange)}}</time></td>
 			<td>{{.Actions}}</td>
 			<td class="col-actions">
