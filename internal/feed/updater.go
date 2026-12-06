@@ -58,6 +58,7 @@ type Updater struct {
 	running bool
 	rerun   bool
 	status  Status
+	queued  map[string]bool
 	current map[string]bool
 	gates   map[string]*gate
 }
@@ -74,7 +75,7 @@ func NewUpdater(store *Store, f Source, workers int, interval time.Duration, log
 	return &Updater{
 		store: store, fetcher: f, workers: max(1, workers), interval: interval, log: log,
 		queue: make(chan string, 1024), trigger: make(chan struct{}, 1), slots: make(chan struct{}, max(1, workers)),
-		hostDelay: HostDelay, current: map[string]bool{}, gates: map[string]*gate{},
+		hostDelay: HostDelay, queued: map[string]bool{}, current: map[string]bool{}, gates: map[string]*gate{},
 	}
 }
 
@@ -109,10 +110,21 @@ func (u *Updater) EnqueueNew(urls []string) {
 }
 
 func (u *Updater) push(url string) bool {
+	u.mu.Lock()
+	if u.queued[url] || u.current[url] {
+		u.mu.Unlock()
+		return true
+	}
+	u.queued[url] = true
+	u.mu.Unlock()
+
 	select {
 	case u.queue <- url:
 		return true
 	default:
+		u.mu.Lock()
+		delete(u.queued, url)
+		u.mu.Unlock()
 		u.Trigger()
 		return false
 	}
@@ -262,6 +274,9 @@ func (u *Updater) run(ctx context.Context) (int, error) {
 // belong to the run count towards its status.
 func (u *Updater) fetchOne(ctx context.Context, url string, inRun bool) {
 	u.mu.Lock()
+	if !inRun {
+		delete(u.queued, url)
+	}
 	if u.current[url] {
 		if inRun {
 			u.status.Done++

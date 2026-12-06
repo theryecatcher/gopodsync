@@ -219,6 +219,7 @@ func TestEnqueueNewSkipsFetchedFeeds(t *testing.T) {
 	u := NewUpdater(NewStore(d), &fakeSource{}, 1, 0, slog.New(slog.NewTextHandler(io.Discard, nil)))
 
 	u.EnqueueNew([]string{"https://a.example/feed", "https://b.example/feed", "https://c.example/feed"})
+	u.EnqueueNew([]string{"https://b.example/feed", "https://c.example/feed"})
 	close(u.queue)
 	var got []string
 	for url := range u.queue {
