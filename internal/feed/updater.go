@@ -297,7 +297,7 @@ func (u *Updater) fetchOne(ctx context.Context, url string, inRun bool) {
 			u.observer.FeedFetched(result, time.Since(start))
 		}
 		if err != nil {
-			u.log.Warn("feed fetch failed", "url", url, "err", err)
+			u.log.Warn("feed fetch failed", "host", redactURL(url), "err", redactErr(err))
 		}
 	} else {
 		err = ctx.Err()
@@ -368,6 +368,24 @@ func domain(raw string) string {
 		return d
 	}
 	return h
+}
+
+// redactURL strips userinfo, path and query so private feed tokens never reach logs.
+func redactURL(raw string) string {
+	p, err := url.Parse(raw)
+	if err != nil || p.Host == "" {
+		return "<redacted>"
+	}
+	return p.Scheme + "://" + p.Host
+}
+
+// redactErr removes raw URLs wrapped by net/http *url.Error before logging.
+func redactErr(err error) error {
+	var ue *url.Error
+	if errors.As(err, &ue) {
+		return ue.Err
+	}
+	return err
 }
 
 func (u *Updater) fetchAndSync(ctx context.Context, url string) (string, error) {

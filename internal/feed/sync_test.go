@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"net/url"
 	"reflect"
 	"slices"
 	"strings"
@@ -323,5 +324,19 @@ func TestRefusedRunRunsAgain(t *testing.T) {
 	<-done
 	if n := src.calls.Load(); n != 2 {
 		t.Errorf("%d fetches, the feed added during the run was left for the next tick", n)
+	}
+}
+
+func TestRedactFeedLog(t *testing.T) {
+	raw := "https://user:secret@feeds.example.org/feeds/tok123?auth=xyz"
+	if got := redactURL(raw); got != "https://feeds.example.org" {
+		t.Errorf("redactURL = %q", got)
+	}
+	if got := redactURL("://bad"); got != "<redacted>" {
+		t.Errorf("bad redactURL = %q", got)
+	}
+	inner := errors.New("timeout")
+	if got := redactErr(&url.Error{Op: "Get", URL: raw, Err: inner}); !errors.Is(got, inner) || strings.Contains(got.Error(), "tok123") {
+		t.Errorf("redactErr = %v", got)
 	}
 }
