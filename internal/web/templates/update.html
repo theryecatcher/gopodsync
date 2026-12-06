@@ -1,11 +1,21 @@
 {{define "content"}}
-<p class="center"><a href="{{.Base}}subscriptions" class="btn sm" aria-label="Go back">&larr; Back</a></p>
-<form method="post" action="{{.Base}}update/run" class="center">
-	<input type="hidden" name="csrf" value="{{.CSRF}}">
-	<button type="submit" class="btn">Update all feeds now</button>
-</form>
-<div id="update-status" class="center" data-url="{{.Base}}update/status">
-	<p class="help">Loading status…</p>
+<div class="page-head">
+	<div class="page-head-left">
+		<h2>Feed updates</h2>
+	</div>
+	<div class="page-actions">
+		<a href="{{.Base}}subscriptions" class="btn sm btn-secondary" aria-label="Go back">&larr; Subscriptions</a>
+	</div>
 </div>
+
+<section class="card center">
+	<form method="post" action="{{.Base}}update/run">
+		<input type="hidden" name="csrf" value="{{.CSRF}}">
+		<button type="submit" class="btn">Update all feeds now</button>
+	</form>
+	<div id="update-status" data-url="{{.Base}}update/status">
+		<p class="help">Loading status…</p>
+	</div>
+</section>
 <script src="{{.Base}}static/update.js"></script>
 {{end}}

@@ -1,43 +1,51 @@
 {{define "content"}}
-<nav class="center">
-	<ul>
-		<li><a href="{{.Base}}" class="btn sm" aria-label="Go back">&larr; Back</a></li>
-		<li><a href="{{.Base}}subscriptions/{{.User.Name}}.opml" class="btn sm">OPML</a></li>
-		<li><a href="{{.Base}}export.json" class="btn sm">Export everything</a></li>
-		{{if .Data.CanUpdate}}<li><a href="{{.Base}}update" class="btn sm">Update all feeds</a></li>{{end}}
-	</ul>
-</nav>
+<div class="page-head">
+	<div class="page-head-left">
+		<h2>Subscriptions</h2>
+	</div>
+	<div class="page-actions">
+		<a href="{{.Base}}subscriptions/{{.User.Name}}.opml" class="btn sm btn-secondary">OPML</a>
+		<a href="{{.Base}}export.json" class="btn sm btn-secondary">Export everything</a>
+		{{if .Data.CanUpdate}}<a href="{{.Base}}update" class="btn sm btn-secondary">Update all feeds</a>{{end}}
+	</div>
+</div>
 
-<form method="post" action="{{.Base}}subscriptions">
-	<input type="hidden" name="csrf" value="{{.CSRF}}">
-	<fieldset>
-		<legend>Subscribe to a new podcast</legend>
-		<p class="center help">Enter the RSS feed URL of the podcast:</p>
-		<p class="center"><input type="url" name="feed_url" class="url" placeholder="https://example.com/feed.xml" required> <button type="submit" name="do" value="subscribe" class="btn sm">Subscribe</button></p>
-	</fieldset>
-</form>
+<div class="card-grid">
+	<form method="post" action="{{.Base}}subscriptions" class="card">
+		<input type="hidden" name="csrf" value="{{.CSRF}}">
+		<div>
+			<h3>Subscribe to a new podcast</h3>
+			<p class="help">Enter the RSS feed URL of the podcast:</p>
+		</div>
+		<div class="input-group">
+			<input type="url" name="feed_url" class="url" placeholder="https://example.com/feed.xml" required>
+			<button type="submit" name="do" value="subscribe" class="btn sm">Subscribe</button>
+		</div>
+	</form>
 
-<form method="post" action="{{.Base}}import" enctype="multipart/form-data">
-	<input type="hidden" name="csrf" value="{{.CSRF}}">
-	<fieldset>
-		<legend>Import</legend>
-		<p class="center help">OPML from any podcast app or service, or a gopodsync export.</p>
-		<p class="center">
+	<form method="post" action="{{.Base}}import" enctype="multipart/form-data" class="card">
+		<input type="hidden" name="csrf" value="{{.CSRF}}">
+		<div>
+			<h3>Import</h3>
+			<p class="help">OPML from any podcast app or service, or a gopodsync export.</p>
+		</div>
+		<div class="input-group">
 			<select name="type" aria-label="File type"><option value="opml">OPML</option><option value="json">gopodsync export</option></select>
 			<input type="file" name="file" required accept=".opml,.xml,.json">
-			<button type="submit" class="btn sm">Import</button>
-		</p>
-	</fieldset>
-</form>
+			<button type="submit" class="btn sm btn-secondary">Import</button>
+		</div>
+	</form>
+</div>
 
 {{if .Data.Subscriptions}}
+<div class="table-wrap">
 <table>
 	<thead>
 		<tr>
 			<th scope="col">Podcast</th>
 			<th scope="col">Last activity</th>
 			<th scope="col">Actions</th>
-			<th scope="col"></th>
+			<th scope="col" class="col-actions"></th>
 		</tr>
 	</thead>
 	<tbody>
@@ -46,18 +54,19 @@
 			<th scope="row"><a href="{{$.Base}}feed?id={{.ID}}">{{if .Title}}{{.Title}}{{else}}{{.URL}}{{end}}</a></th>
 			<td><time datetime="{{isoDate (unix .LastChange)}}">{{relativeDate (unix .LastChange)}}</time></td>
 			<td>{{.Actions}}</td>
-			<td>
+			<td class="col-actions">
 				<form method="post" action="{{$.Base}}subscriptions" class="inline-form" data-confirm="Unsubscribe from this podcast?">
 					<input type="hidden" name="csrf" value="{{$.CSRF}}">
 					<input type="hidden" name="id" value="{{.ID}}">
-					<button type="submit" name="do" value="unsubscribe" class="btn sm btn-danger" title="Unsubscribe">✕</button>
+					<button type="submit" name="do" value="unsubscribe" class="btn sm btn-danger-soft" title="Unsubscribe">✕</button>
 				</form>
 			</td>
 		</tr>
 	{{end}}
 	</tbody>
 </table>
+</div>
 {{else}}
-<p class="center help">No subscriptions yet.</p>
+<p class="empty-state">No subscriptions yet.</p>
 {{end}}
 {{end}}

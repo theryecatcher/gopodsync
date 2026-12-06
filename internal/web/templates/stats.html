@@ -1,16 +1,20 @@
 {{define "content"}}
 {{$u := .Data.User}}
-<nav class="center"><ul><li><a href="{{.Base}}" class="btn sm" aria-label="Go back">&larr; Back</a></li></ul></nav>
+<div class="page-head">
+	<div class="page-head-left">
+		<h2>Your listening</h2>
+	</div>
+</div>
 
-<h2>Your listening</h2>
 <dl class="stats">
-	<dt>Subscriptions</dt><dd>{{$u.ActiveSubscriptions}} active, {{$u.TotalSubscriptions}} ever</dd>
-	<dt>Episodes known</dt><dd>{{$u.Episodes}}</dd>
-	<dt>Episodes completed</dt><dd>{{$u.Completed}}</dd>
-	<dt>Listening time</dt><dd>{{hours $u.ListenedSeconds}}</dd>
+	<div class="stat-item"><dt>Subscriptions</dt><dd>{{$u.ActiveSubscriptions}} active, {{$u.TotalSubscriptions}} ever</dd></div>
+	<div class="stat-item"><dt>Episodes known</dt><dd>{{$u.Episodes}}</dd></div>
+	<div class="stat-item"><dt>Episodes completed</dt><dd>{{$u.Completed}}</dd></div>
+	<div class="stat-item"><dt>Listening time</dt><dd>{{hours $u.ListenedSeconds}}</dd></div>
 </dl>
 
-<h3>Last 12 months</h3>
+<h3 class="section-title">Last 12 months</h3>
+<div class="table-wrap">
 <table class="bars">
 	<tbody>
 	{{range $u.Months}}
@@ -22,44 +26,51 @@
 	{{end}}
 	</tbody>
 </table>
+</div>
 
 {{if $u.TopByPlays}}
-<h3>Most played</h3>
+<h3 class="section-title">Most played</h3>
+<div class="table-wrap">
 <table>
 	<thead><tr><th scope="col">Podcast</th><th scope="col">Episodes played</th><th scope="col">Time</th></tr></thead>
 	<tbody>
 	{{range $u.TopByPlays}}<tr><th scope="row"><a href="{{$.Base}}feed?id={{.SubscriptionID}}">{{.Title}}</a></th><td>{{.Plays}}</td><td>{{hours .Seconds}}</td></tr>{{end}}
 	</tbody>
 </table>
+</div>
 
-<h3>Most listened</h3>
+<h3 class="section-title">Most listened</h3>
+<div class="table-wrap">
 <table>
 	<thead><tr><th scope="col">Podcast</th><th scope="col">Time</th><th scope="col">Episodes played</th></tr></thead>
 	<tbody>
 	{{range $u.TopByTime}}<tr><th scope="row"><a href="{{$.Base}}feed?id={{.SubscriptionID}}">{{.Title}}</a></th><td>{{hours .Seconds}}</td><td>{{.Plays}}</td></tr>{{end}}
 	</tbody>
 </table>
+</div>
 {{end}}
 
 {{if $u.Devices}}
-<h3>Devices</h3>
+<h3 class="section-title">Devices</h3>
+<div class="table-wrap">
 <table>
 	<thead><tr><th scope="col">Device</th><th scope="col">Last seen</th><th scope="col">Actions</th></tr></thead>
 	<tbody>
 	{{range $u.Devices}}<tr><th scope="row">{{.Name}}</th><td>{{if .LastSeen.IsZero}}never{{else}}{{relativeDate .LastSeen}}{{end}}</td><td>{{.Actions}}</td></tr>{{end}}
 	</tbody>
 </table>
+</div>
 {{end}}
 
 {{with .Data.Instance}}
-<h2>This server</h2>
+<h2 class="section-title">This server</h2>
 <dl class="stats">
-	<dt>Users</dt><dd>{{.Users}}</dd>
-	<dt>Feeds</dt><dd>{{.Feeds}}</dd>
-	<dt>Episodes</dt><dd>{{.Episodes}}</dd>
-	<dt>Episode actions</dt><dd>{{.Actions}}</dd>
-	<dt>Database size</dt><dd>{{megabytes .DBBytes}}</dd>
-	<dt>Last feed fetch</dt><dd>{{if .LastFetch.IsZero}}never{{else}}{{relativeDate .LastFetch}}{{end}}</dd>
+	<div class="stat-item"><dt>Users</dt><dd>{{.Users}}</dd></div>
+	<div class="stat-item"><dt>Feeds</dt><dd>{{.Feeds}}</dd></div>
+	<div class="stat-item"><dt>Episodes</dt><dd>{{.Episodes}}</dd></div>
+	<div class="stat-item"><dt>Episode actions</dt><dd>{{.Actions}}</dd></div>
+	<div class="stat-item"><dt>Database size</dt><dd>{{megabytes .DBBytes}}</dd></div>
+	<div class="stat-item"><dt>Last feed fetch</dt><dd>{{if .LastFetch.IsZero}}never{{else}}{{relativeDate .LastFetch}}{{end}}</dd></div>
 </dl>
 {{end}}
 {{end}}

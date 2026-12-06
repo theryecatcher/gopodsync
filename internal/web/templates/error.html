@@ -1,4 +1,8 @@
 {{define "content"}}
-<p class="error center">{{.Data}}</p>
-<p class="center"><a href="{{.Base}}" class="btn sm">Home</a></p>
+<div class="auth-wrap">
+	<div class="auth-card center">
+		<p class="error">{{.Data}}</p>
+		<a href="{{.Base}}" class="btn sm btn-secondary">Back to home</a>
+	</div>
+</div>
 {{end}}

@@ -8,9 +8,29 @@
 	<title>{{.Title}}</title>
 </head>
 <body>
-<h1><a href="{{.Base}}">{{.Title}}</a> <img src="{{.Base}}icon.svg" alt=""></h1>
+<header class="site-header">
+	<div class="header-inner">
+		<a href="{{.Base}}" class="brand">
+			<img src="{{.Base}}icon.svg" alt="">
+			<span>{{.Title}}</span>
+		</a>
+		<nav class="top-nav">
+		{{if .User}}
+			<a href="{{.Base}}subscriptions">Subscriptions</a>
+			<a href="{{.Base}}devices">Devices</a>
+			<a href="{{.Base}}stats">Stats</a>
+			<form method="post" action="{{.Base}}logout" class="inline-form">
+				<input type="hidden" name="csrf" value="{{.CSRF}}">
+				<button type="submit">Logout</button>
+			</form>
+		{{else}}
+			<a href="{{.Base}}login" class="nav-primary">Login</a>
+		{{end}}
+		</nav>
+	</div>
+</header>
 <main>
-{{with .Flash}}<p class="{{if .Error}}error{{else}}success{{end}} center">{{.Message}}</p>{{end}}
+{{with .Flash}}<p class="{{if .Error}}error{{else}}success{{end}}">{{.Message}}</p>{{end}}
 {{template "content" .}}
 </main>
 <script src="{{.Base}}static/app.js"></script>

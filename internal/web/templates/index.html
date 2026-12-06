@@ -1,7 +1,11 @@
 {{define "content"}}
-<p class="center" aria-hidden="true"><img src="{{.Base}}icon.svg" width="150" alt=""></p>
-<p class="center">
-	<a href="{{.Base}}login" class="btn">Login</a>
-	{{if .Data.CanRegister}}<a href="{{.Base}}register" class="btn">Create account</a>{{end}}
-</p>
+<section class="hero">
+	<img class="hero-mark" src="{{.Base}}icon.svg" alt="" aria-hidden="true">
+	<h1>{{.Title}}</h1>
+	<p class="hero-sub">Selfhosted podcast sync for gPodder and Nextcloud compatible apps.</p>
+	<div class="hero-actions">
+		<a href="{{.Base}}login" class="btn">Login</a>
+		{{if .Data.CanRegister}}<a href="{{.Base}}register" class="btn btn-secondary">Create account</a>{{end}}
+	</div>
+</section>
 {{end}}

@@ -1,28 +1,37 @@
 {{define "content"}}
 {{$sub := .Data.Subscription}}
-<div class="center">
-	<a href="{{.Base}}subscriptions" class="btn sm" aria-label="Go back">&larr; Back</a>
-	<a href="{{.Base}}feed?id={{$sub.ID}}&amp;actions" class="btn sm">List sync actions</a>
-	{{if .Data.CanRefresh}}<form method="post" action="{{.Base}}feed/refresh" class="inline-form"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="id" value="{{$sub.ID}}"><button type="submit" class="btn sm">Refresh</button></form>{{end}}
+<div class="page-head">
+	<div class="page-actions">
+		<a href="{{.Base}}subscriptions" class="btn sm btn-secondary" aria-label="Go back">&larr; Subscriptions</a>
+	</div>
+	<div class="page-actions">
+		<a href="{{.Base}}feed?id={{$sub.ID}}&amp;actions" class="btn sm btn-secondary">List sync actions</a>
+		{{if .Data.CanRefresh}}<form method="post" action="{{.Base}}feed/refresh" class="inline-form"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="id" value="{{$sub.ID}}"><button type="submit" class="btn sm">Refresh</button></form>{{end}}
+	</div>
 </div>
 
 {{if $sub.Title}}
-<article class="feed">
+<article class="card feed">
 	{{with $sub.ImageURL}}<figure><img src="{{.}}" alt=""></figure>{{end}}
-	<h2>{{if $sub.Website}}<a href="{{$sub.Website}}">{{$sub.Title}}</a>{{else}}{{$sub.Title}}{{end}}</h2>
-	<p>{{formatDescription $sub.Description}}</p>
+	<div class="feed-body">
+		<h2>{{if $sub.Website}}<a href="{{$sub.Website}}">{{$sub.Title}}</a>{{else}}{{$sub.Title}}{{end}}</h2>
+		<p>{{formatDescription $sub.Description}}</p>
+	</div>
 </article>
 {{else}}
-<h2>{{$sub.URL}}</h2>
-<p class="help">No information is available on this feed yet.</p>
+<div class="card">
+	<h2>{{$sub.URL}}</h2>
+	<p class="help">No information is available on this feed yet.</p>
+</div>
 {{end}}
 
 {{with .Data.Episodes}}
-<h2>Episodes ({{len .}})</h2>
+<h3 class="section-title">Episodes ({{len .}})</h3>
+<div class="table-wrap">
 <table>
 	<thead>
 		<tr>
-			<td></td>
+			<td class="col-actions"></td>
 			<th scope="col">Title</th>
 			<th scope="col">Date</th>
 			<th scope="col">Progress</th>
@@ -31,7 +40,7 @@
 	<tbody>
 	{{range .}}
 		<tr{{if and .Duration (ge .Position .Duration)}} class="disabled"{{end}} data-media="{{.MediaURL}}" data-podcast="{{$sub.URL}}" data-title="{{episodeTitle .Title .MediaURL}}" data-pos="{{.Position}}" data-total="{{.Duration}}">
-			<td><button type="button" class="episode-btn" title="Play in browser">Play</button></td>
+			<td class="col-actions"><button type="button" class="episode-btn" title="Play in browser">Play</button></td>
 			<th scope="row"><a href="{{.MediaURL}}" class="episode-link">{{episodeTitle .Title .MediaURL}}</a></th>
 			<td>{{if .PubDate}}<time datetime="{{isoDate (unix .PubDate)}}">{{(unix .PubDate).Format "02/01/2006"}}</time>{{end}}</td>
 			<td>
@@ -47,6 +56,7 @@
 	{{end}}
 	</tbody>
 </table>
+</div>
 {{end}}
 
 <div id="player-bar" hidden>
