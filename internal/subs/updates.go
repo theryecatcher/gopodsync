@@ -26,7 +26,7 @@ func (s *Store) DeviceUpdates(ctx context.Context, devID, since int64) (add []Po
 	for rows.Next() {
 		var p PodcastChange
 		var removed bool
-		if err := rows.Scan(&p.ID, &p.URL, &p.FeedID, &p.Title, &p.Website, &p.Description, &p.ImageURL, &p.Deleted, &p.Changed,
+		if err := rows.Scan(&p.ID, &p.URL, &p.FeedID, &p.Title, &p.Website, &p.Description, &p.ImageURL, &p.LastError, &p.Deleted, &p.Changed,
 			&removed, &p.Subscribers); err != nil {
 			return nil, nil, err
 		}
