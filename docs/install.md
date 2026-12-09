@@ -68,6 +68,20 @@ docker run -d --name gopodsync --restart unless-stopped \
 With podman, replace `docker` with `podman` and change the owner of `data` as
 shown above.
 
+## Prebuilt binaries
+
+Each GitHub release includes static archives for Linux (`amd64`, `arm64`,
+`armv7`) and macOS (`amd64`, `arm64`), alongside a `SHA256SUMS` file. Download
+the archive for your machine and verify its checksum before running it.
+
+```sh
+sha256sum -c --ignore-missing SHA256SUMS
+tar xzf gopodsync-vX.Y.Z-linux-amd64.tar.gz
+cd gopodsync-vX.Y.Z-linux-amd64
+DATA_ROOT=./data ./gopodsync create-user alice
+DATA_ROOT=./data ./gopodsync serve
+```
+
 ## Create the first account
 
 While the server has no users, the web UI offers **Create account** to the

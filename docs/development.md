@@ -85,5 +85,13 @@ Keep tables `STRICT`.
 
 ## Releases
 
-Tag `vX.Y.Z` and push the tag. CI builds and pushes the multi-arch image to
-`ghcr.io/<owner>/gopodsync` and the release workflow attaches binaries.
+Run `make release` (or `./scripts/build-release.sh`) to build static `.tar.gz`
+archives and `SHA256SUMS` into `dist/` for `linux/amd64`, `linux/arm64`,
+`linux/armv7`, `darwin/amd64` and `darwin/arm64`. You can pass
+`--targets linux/amd64,linux/arm64` to build a subset locally.
+
+To publish a release, tag `vX.Y.Z` and push the tag. The release workflow runs
+the race detector, builds all x86 and ARM archives, creates the GitHub release
+with `SHA256SUMS`, and publishes the container image to
+`ghcr.io/<owner>/gopodsync`. You can also trigger the workflow manually from
+the Actions tab for a dry run build without creating a release.
