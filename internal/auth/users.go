@@ -159,11 +159,19 @@ func (s *Users) Delete(ctx context.Context, id int64) error {
 }
 
 // SetToken stores a gPodder desktop token, or clears it when token is "".
+// Any API sessions minted from the previous token are ended.
 func (s *Users) SetToken(ctx context.Context, id int64, token string) error {
 	var v any
 	if token != "" {
 		v = token
 	}
-	_, err := s.db.W.ExecContext(ctx, "UPDATE users SET gpodder_token = ? WHERE id = ?", v, id)
-	return err
+	return s.db.Tx(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, "UPDATE users SET gpodder_token = ? WHERE id = ?", v, id); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx,
+			"DELETE FROM sessions WHERE user = ? AND kind = ? AND json_extract(data, '$.auth_method') = ?",
+			id, KindAPI, MethodToken)
+		return err
+	})
 }

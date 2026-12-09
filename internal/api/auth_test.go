@@ -176,3 +176,59 @@ func TestWebSessionAPIHardening(t *testing.T) {
 		t.Errorf("overlong device id: %d, want 400", w.Code)
 	}
 }
+
+func TestRevokingCredentialEndsDerivedAPISessions(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+
+	app1, err := e.auth.AppPasswords.Generate(ctx, e.user.ID, "phone")
+	if err != nil {
+		t.Fatal(err)
+	}
+	app2, err := e.auth.AppPasswords.Generate(ctx, e.user.ID, "tablet")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := e.auth.Users.SetToken(ctx, e.user.ID, "abcdef0123"); err != nil {
+		t.Fatal(err)
+	}
+
+	s1 := e.do(req{method: "POST", path: "api/2/auth/alice/login.json", user: "alice", pw: app1}).Result().Cookies()[0]
+	s2 := e.do(req{method: "POST", path: "api/2/auth/alice/login.json", user: "alice", pw: app2}).Result().Cookies()[0]
+	st := e.do(req{method: "POST", path: "api/2/auth/alice__abcdef0123/login.json"}).Result().Cookies()[0]
+
+	// Revoking app1 ends s1 without affecting s2 or st.
+	list, err := e.auth.AppPasswords.List(ctx, e.user.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var app1ID int64
+	for _, p := range list {
+		if p.Name == "phone" {
+			app1ID = p.ID
+		}
+	}
+	if err := e.auth.AppPasswords.Revoke(ctx, e.user.ID, app1ID); err != nil {
+		t.Fatal(err)
+	}
+	if w := e.do(req{method: "GET", path: "api/2/favorites/alice.json", cookie: s1}); w.Code != 401 {
+		t.Errorf("session from revoked app password still worked: %d", w.Code)
+	}
+	if w := e.do(req{method: "GET", path: "api/2/favorites/alice.json", cookie: s2}); w.Code != 200 {
+		t.Errorf("other app password session unexpectedly ended: %d", w.Code)
+	}
+	if w := e.do(req{method: "GET", path: "api/2/favorites/alice.json", cookie: st}); w.Code != 200 {
+		t.Errorf("token session unexpectedly ended: %d", w.Code)
+	}
+
+	// Disabling the gPodder token ends st without affecting s2.
+	if err := e.auth.Users.SetToken(ctx, e.user.ID, ""); err != nil {
+		t.Fatal(err)
+	}
+	if w := e.do(req{method: "GET", path: "api/2/favorites/alice.json", cookie: st}); w.Code != 401 {
+		t.Errorf("session from disabled token still worked: %d", w.Code)
+	}
+	if w := e.do(req{method: "GET", path: "api/2/favorites/alice.json", cookie: s2}); w.Code != 200 {
+		t.Errorf("unrelated app password session ended on token disable: %d", w.Code)
+	}
+}

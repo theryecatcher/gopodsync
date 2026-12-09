@@ -31,9 +31,10 @@ func unauthorized(msg string) *Error { return &Error{Code: http.StatusUnauthoriz
 
 // Result is an authenticated request.
 type Result struct {
-	User    *User
-	Method  string
-	Session *Session
+	User          *User
+	Method        string
+	Session       *Session
+	AppPasswordID int64
 }
 
 // Resolver authenticates API requests.
@@ -117,12 +118,12 @@ func (rv *Resolver) basic(r *http.Request, name, pw string) (*Result, error) {
 	}
 
 	if rv.AppPasswords != nil {
-		ok, err := rv.AppPasswords.Verify(ctx, u.ID, pw)
+		id, ok, err := rv.AppPasswords.VerifyID(ctx, u.ID, pw)
 		if err != nil {
 			return nil, err
 		}
 		if ok {
-			return &Result{User: u, Method: MethodAppPassword}, nil
+			return &Result{User: u, Method: MethodAppPassword, AppPasswordID: id}, nil
 		}
 	}
 	if rv.cache.verify(u.Password, pw) {

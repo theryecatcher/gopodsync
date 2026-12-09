@@ -2,6 +2,7 @@ package api
 
 import (
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/theryecatcher/gopodsync/internal/auth"
@@ -35,7 +36,11 @@ func (a *API) login(w http.ResponseWriter, r *http.Request, rt Route) error {
 	}
 	reqinfo.SetUser(r, res.User.Name)
 
-	sess, err := a.auth.Sessions.Create(r.Context(), auth.KindAPI, res.User.ID, nil)
+	data := map[string]string{"auth_method": res.Method}
+	if res.AppPasswordID != 0 {
+		data["app_password_id"] = strconv.FormatInt(res.AppPasswordID, 10)
+	}
+	sess, err := a.auth.Sessions.Create(r.Context(), auth.KindAPI, res.User.ID, data)
 	if err != nil {
 		return err
 	}
