@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/netip"
 	"strings"
 	"sync"
 	"time"
@@ -77,7 +78,7 @@ func New(cfg *config.Config, d *db.DB, log *slog.Logger) *Server {
 	h := s.recoverPanics(http.HandlerFunc(s.root))
 	h = securityHeaders(h)
 	if cfg.TrustProxy {
-		h = realIP(h)
+		h = realIP(h, cfg)
 	}
 	s.handler = s.logRequests(h)
 	return s
@@ -255,21 +256,52 @@ func securityHeaders(next http.Handler) http.Handler {
 	})
 }
 
-// realIP replaces RemoteAddr with the address reported by the trusted proxy.
-func realIP(next http.Handler) http.Handler {
+// realIP replaces RemoteAddr with the client address reported by a trusted proxy.
+// X-Forwarded-For takes precedence over X-Real-Ip so proxies that only append to
+// X-Forwarded-For (such as Caddy) cannot be bypassed by a spoofed X-Real-Ip.
+func realIP(next http.Handler, cfg *config.Config) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		ip := r.Header.Get("X-Real-Ip")
-		if ip == "" {
-			if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
-				parts := strings.Split(xff, ",")
-				ip = strings.TrimSpace(parts[len(parts)-1])
-			}
+		if !cfg.IsTrustedProxy(r.RemoteAddr) {
+			next.ServeHTTP(w, r)
+			return
 		}
-		if net.ParseIP(ip) != nil {
-			r.RemoteAddr = net.JoinHostPort(ip, "0")
+		if addr, ok := forwardedClientIP(r, cfg); ok {
+			r.RemoteAddr = net.JoinHostPort(addr.String(), "0")
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+func forwardedClientIP(r *http.Request, cfg *config.Config) (netip.Addr, bool) {
+	if vals := r.Header.Values("X-Forwarded-For"); len(vals) > 0 {
+		var hops []netip.Addr
+		for _, v := range vals {
+			for part := range strings.SplitSeq(v, ",") {
+				s := strings.TrimSpace(part)
+				if s == "" {
+					continue
+				}
+				if addr, err := netip.ParseAddr(s); err == nil {
+					hops = append(hops, addr.Unmap())
+				}
+			}
+		}
+		if len(hops) == 0 {
+			return netip.Addr{}, false
+		}
+		for i := len(hops) - 1; i >= 0; i-- {
+			if len(cfg.TrustedProxies) == 0 || !cfg.ContainsTrustedProxy(hops[i]) {
+				return hops[i], true
+			}
+		}
+		return hops[0], true
+	}
+	if s := strings.TrimSpace(r.Header.Get("X-Real-Ip")); s != "" {
+		if addr, err := netip.ParseAddr(s); err == nil {
+			return addr.Unmap(), true
+		}
+	}
+	return netip.Addr{}, false
 }
 
 // API returns the API handler, for the login page and tests.

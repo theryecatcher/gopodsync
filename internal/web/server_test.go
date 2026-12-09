@@ -73,3 +73,75 @@ func TestAPISessionStaysOutOfWebUI(t *testing.T) {
 		t.Errorf("app password login opened the web UI: %d", code)
 	}
 }
+
+func TestRealIPPrecedenceAndTrustedProxies(t *testing.T) {
+	capture := func(cfg *config.Config, r *http.Request) string {
+		var got string
+		h := realIP(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+			got = r.RemoteAddr
+		}), cfg)
+		h.ServeHTTP(httptest.NewRecorder(), r)
+		return got
+	}
+
+	// Spoofed X-Real-Ip must not override X-Forwarded-For behind proxies like Caddy.
+	cfg, err := config.Parse(func(k string) (string, bool) {
+		if k == "TRUST_PROXY" {
+			return "true", true
+		}
+		return "", false
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := httptest.NewRequest("GET", "/", nil)
+	r.RemoteAddr = "127.0.0.1:12345"
+	r.Header.Set("X-Real-Ip", "198.51.100.99")
+	r.Header.Set("X-Forwarded-For", "203.0.113.1, 198.51.100.10")
+	if got := capture(cfg, r); got != "198.51.100.10:0" {
+		t.Fatalf("XFF over X-Real-Ip: got %q, want 198.51.100.10:0", got)
+	}
+
+	// Multiple X-Forwarded-For header lines must inspect the rightmost line.
+	r2 := httptest.NewRequest("GET", "/", nil)
+	r2.RemoteAddr = "127.0.0.1:12345"
+	r2.Header.Add("X-Forwarded-For", "203.0.113.1")
+	r2.Header.Add("X-Forwarded-For", "198.51.100.20")
+	if got := capture(cfg, r2); got != "198.51.100.20:0" {
+		t.Fatalf("multi-header XFF: got %q, want 198.51.100.20:0", got)
+	}
+
+	// X-Real-Ip still works as fallback when X-Forwarded-For is absent.
+	r3 := httptest.NewRequest("GET", "/", nil)
+	r3.RemoteAddr = "127.0.0.1:12345"
+	r3.Header.Set("X-Real-Ip", "198.51.100.30")
+	if got := capture(cfg, r3); got != "198.51.100.30:0" {
+		t.Fatalf("X-Real-Ip fallback: got %q, want 198.51.100.30:0", got)
+	}
+
+	// TRUSTED_PROXIES restricts which peers may supply headers and skips trusted hops.
+	strict, err := config.Parse(func(k string) (string, bool) {
+		switch k {
+		case "TRUST_PROXY":
+			return "true", true
+		case "TRUSTED_PROXIES":
+			return "127.0.0.1, 10.0.0.0/8", true
+		}
+		return "", false
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	untrusted := httptest.NewRequest("GET", "/", nil)
+	untrusted.RemoteAddr = "203.0.113.50:4444"
+	untrusted.Header.Set("X-Forwarded-For", "198.51.100.77")
+	if got := capture(strict, untrusted); got != "203.0.113.50:4444" {
+		t.Fatalf("untrusted peer modified RemoteAddr: got %q", got)
+	}
+	chained := httptest.NewRequest("GET", "/", nil)
+	chained.RemoteAddr = "127.0.0.1:4444"
+	chained.Header.Set("X-Forwarded-For", "198.51.100.88, 10.1.2.3")
+	if got := capture(strict, chained); got != "198.51.100.88:0" {
+		t.Fatalf("trusted hop skip: got %q, want 198.51.100.88:0", got)
+	}
+}

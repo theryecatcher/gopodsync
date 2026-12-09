@@ -87,6 +87,8 @@ func TestInvalid(t *testing.T) {
 		{"LOG_FORMAT": "xml"},
 		{"OIDC_ISSUER": "https://idp.example.org"},
 		{"DISABLE_PASSWORD_LOGIN": "true"},
+		{"TRUSTED_PROXIES": "not-an-ip"},
+		{"TRUSTED_PROXIES": "10.0.0.0/99"},
 	} {
 		if _, err := Parse(env(m)); err == nil {
 			t.Errorf("%v: expected error", m)

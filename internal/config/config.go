@@ -6,7 +6,9 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -22,6 +24,7 @@ type Config struct {
 	DBFile                    string
 	BaseURL                   string
 	TrustProxy                bool
+	TrustedProxies            []netip.Prefix
 	Title                     string
 	EnableSubscriptions       bool
 	DisableUserMetadataUpdate bool
@@ -65,6 +68,7 @@ func Parse(lookup LookupFunc) (*Config, error) {
 		Listen:                    p.str("LISTEN", ":8080"),
 		DataRoot:                  p.str("DATA_ROOT", "/data"),
 		TrustProxy:                p.bool("TRUST_PROXY", false),
+		TrustedProxies:            p.prefixes("TRUSTED_PROXIES"),
 		Title:                     p.str("TITLE", "gopodsync"),
 		EnableSubscriptions:       p.bool("ENABLE_SUBSCRIPTIONS", false),
 		DisableUserMetadataUpdate: p.bool("DISABLE_USER_METADATA_UPDATE", false),
@@ -194,6 +198,38 @@ func writeFileAtomic(path string, b []byte, perm os.FileMode) error {
 	return os.Rename(f.Name(), path)
 }
 
+// IsTrustedProxy reports whether forwarded headers from remoteAddr should be
+// honoured. When TRUSTED_PROXIES is empty, any peer is accepted if TRUST_PROXY
+// is enabled.
+func (c *Config) IsTrustedProxy(remoteAddr string) bool {
+	if !c.TrustProxy {
+		return false
+	}
+	if len(c.TrustedProxies) == 0 {
+		return true
+	}
+	host := remoteAddr
+	if h, _, err := net.SplitHostPort(remoteAddr); err == nil {
+		host = h
+	}
+	addr, err := netip.ParseAddr(host)
+	if err != nil {
+		return false
+	}
+	return c.ContainsTrustedProxy(addr)
+}
+
+// ContainsTrustedProxy reports whether addr falls within TRUSTED_PROXIES.
+func (c *Config) ContainsTrustedProxy(addr netip.Addr) bool {
+	addr = addr.Unmap()
+	for _, p := range c.TrustedProxies {
+		if p.Contains(addr) {
+			return true
+		}
+	}
+	return false
+}
+
 // ResolveBaseURL returns BASE_URL, or derives it from the request when unset.
 // Forwarded headers are only honoured with TRUST_PROXY.
 func (c *Config) ResolveBaseURL(r *http.Request) string {
@@ -205,7 +241,7 @@ func (c *Config) ResolveBaseURL(r *http.Request) string {
 		scheme = "https"
 	}
 	host := r.Host
-	if c.TrustProxy {
+	if c.IsTrustedProxy(r.RemoteAddr) {
 		if v := r.Header.Get("X-Forwarded-Proto"); v == "http" || v == "https" {
 			scheme = v
 		}
@@ -279,6 +315,37 @@ func (p *parser) duration(key string, def time.Duration) time.Duration {
 		return def
 	}
 	return d
+}
+
+func (p *parser) prefixes(key string) []netip.Prefix {
+	v, ok := p.lookup(key)
+	if !ok || strings.TrimSpace(v) == "" {
+		return nil
+	}
+	var out []netip.Prefix
+	for part := range strings.SplitSeq(v, ",") {
+		s := strings.TrimSpace(part)
+		if s == "" {
+			continue
+		}
+		if strings.Contains(s, "/") {
+			pfx, err := netip.ParsePrefix(s)
+			if err != nil {
+				p.fail(key, s)
+				return nil
+			}
+			out = append(out, pfx.Masked())
+			continue
+		}
+		addr, err := netip.ParseAddr(s)
+		if err != nil {
+			p.fail(key, s)
+			return nil
+		}
+		addr = addr.Unmap()
+		out = append(out, netip.PrefixFrom(addr, addr.BitLen()))
+	}
+	return out
 }
 
 func (p *parser) fail(key, v string) {

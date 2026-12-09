@@ -19,6 +19,7 @@ Values take these forms.
 | `LISTEN` | `:8080` | Address of the web UI and the sync API |
 | `BASE_URL` | derived from the request | Public address, such as `https://pod.example.org/` |
 | `TRUST_PROXY` | `false` | Trust `X-Forwarded-For`, `X-Real-IP`, `X-Forwarded-Proto` and `X-Forwarded-Host` |
+| `TRUSTED_PROXIES` | empty | Comma separated IPs or CIDRs allowed to send proxy headers when `TRUST_PROXY` is `true` |
 | `TITLE` | `gopodsync` | Name shown in the web UI and in OPML exports |
 
 `BASE_URL` is shown on the home page as the sync URL and used in the NextCloud
@@ -33,12 +34,14 @@ Writes from a page served at a different address, such as play positions
 from the browser player, are refused. Open the web UI at `BASE_URL` only.
 
 Set `TRUST_PROXY=true` only behind a reverse proxy, when the port cannot be
-reached without it. Otherwise clients could pick their own address. Without
-it behind a proxy, every client appears with the proxy's address, and the
-login rate limit of 50 failures a minute per address applies to all of them at
-once. gopodsync takes `X-Real-IP`, or else the last address in
-`X-Forwarded-For`, so behind two proxies, such as a CDN in front of Caddy, have
-the inner proxy set `X-Real-IP` to the client's address.
+reached without it. Otherwise clients could pick their own address. You can
+also set `TRUSTED_PROXIES` (for example `127.0.0.1,10.0.0.0/8`) so forwarded
+headers are only accepted from those proxy peers. Without `TRUST_PROXY` behind
+a proxy, every client appears with the proxy's address, and the login rate
+limit of 50 failures a minute per address applies to all of them at once.
+gopodsync reads the rightmost untrusted address across all `X-Forwarded-For`
+headers first, and falls back to `X-Real-IP` only when `X-Forwarded-For` is
+absent.
 
 ## Storage
 
