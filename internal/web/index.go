@@ -50,6 +50,6 @@ func (s *Server) toggleToken(w http.ResponseWriter, r *http.Request) {
 
 // fail logs an unexpected error and shows a generic error page.
 func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
-	s.log.ErrorContext(r.Context(), "page failed", "path", r.URL.Path, "err", err)
+	s.log.ErrorContext(r.Context(), "page failed", "route", requestRoute(r), "err", err)
 	s.renderError(w, r, http.StatusInternalServerError, "Something went wrong.")
 }

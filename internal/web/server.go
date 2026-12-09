@@ -212,10 +212,7 @@ func (s *Server) logRequests(next http.Handler) http.Handler {
 		if sw.status == 0 {
 			sw.status = http.StatusOK
 		}
-		route := info.Route
-		if route == "" {
-			route = "{unmatched}"
-		}
+		route := requestRoute(r)
 		attrs := []any{"method", r.Method, "route", route, "status", sw.status, "duration", time.Since(start)}
 		if info.User != "" {
 			attrs = append(attrs, "user", info.User)
@@ -231,6 +228,13 @@ func (s *Server) logRequests(next http.Handler) http.Handler {
 	})
 }
 
+func requestRoute(r *http.Request) string {
+	if route := reqinfo.From(r.Context()).Route; route != "" {
+		return route
+	}
+	return "{unmatched}"
+}
+
 func (s *Server) recoverPanics(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		defer func() {
@@ -238,7 +242,7 @@ func (s *Server) recoverPanics(next http.Handler) http.Handler {
 				if err, ok := v.(error); ok && errors.Is(err, http.ErrAbortHandler) {
 					panic(v)
 				}
-				s.log.ErrorContext(r.Context(), "panic", "path", r.URL.Path, "panic", v)
+				s.log.ErrorContext(r.Context(), "panic", "route", requestRoute(r), "panic", v)
 				http.Error(w, "Internal server error", http.StatusInternalServerError)
 			}
 		}()

@@ -1,6 +1,7 @@
 package web
 
 import (
+	"bytes"
 	"io"
 	"log/slog"
 	"net/http"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/theryecatcher/gopodsync/internal/config"
 	"github.com/theryecatcher/gopodsync/internal/db/dbtest"
+	"github.com/theryecatcher/gopodsync/internal/reqinfo"
 )
 
 func newTestServer(t *testing.T, cfg *config.Config) *Server {
@@ -143,5 +145,29 @@ func TestRealIPPrecedenceAndTrustedProxies(t *testing.T) {
 	chained.Header.Set("X-Forwarded-For", "198.51.100.88, 10.1.2.3")
 	if got := capture(strict, chained); got != "198.51.100.88:0" {
 		t.Fatalf("trusted hop skip: got %q, want 198.51.100.88:0", got)
+	}
+}
+
+func TestPanicLogOmitsRawPath(t *testing.T) {
+	var logs bytes.Buffer
+	s := New(&config.Config{Title: "gopodsync", SecretKey: []byte("test secret"), DeviceSyncDefault: true}, dbtest.New(t), slog.New(slog.NewTextHandler(&logs, nil)))
+
+	h := s.recoverPanics(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		reqinfo.SetRoute(r, "/api/2/subscriptions/{user}/{device}.json")
+		panic("boom")
+	}))
+	r, _ := reqinfo.With(httptest.NewRequest("GET", "/api/2/subscriptions/alice__secret1234/phone.json", nil))
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+
+	if w.Code != http.StatusInternalServerError {
+		t.Fatalf("status = %d, want 500", w.Code)
+	}
+	out := logs.String()
+	if !strings.Contains(out, "/api/2/subscriptions/{user}/{device}.json") {
+		t.Errorf("panic log missing route pattern: %s", out)
+	}
+	if strings.Contains(out, "secret1234") {
+		t.Errorf("panic log leaked raw token path: %s", out)
 	}
 }
