@@ -76,7 +76,10 @@ func New(d *db.DB) *Metrics {
 
 // Handler serves the registry.
 func (m *Metrics) Handler() http.Handler {
-	return promhttp.HandlerFor(m.reg, promhttp.HandlerOpts{})
+	return promhttp.HandlerFor(m.reg, promhttp.HandlerOpts{
+		MaxRequestsInFlight: 4,
+		Timeout:             10 * time.Second,
+	})
 }
 
 var methods = map[string]bool{"GET": true, "HEAD": true, "POST": true, "PUT": true, "DELETE": true, "OPTIONS": true}
@@ -104,7 +107,15 @@ func (m *Metrics) FeedRunFinished(t time.Time) { m.lastRun.Set(float64(t.Unix())
 
 // Serve runs the metrics listener until ctx is done.
 func (m *Metrics) Serve(ctx context.Context, addr string) error {
-	srv := &http.Server{Addr: addr, Handler: m.mux(), ReadHeaderTimeout: 10 * time.Second}
+	srv := &http.Server{
+		Addr:              addr,
+		Handler:           m.mux(),
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       10 * time.Second,
+		WriteTimeout:      15 * time.Second,
+		IdleTimeout:       30 * time.Second,
+		MaxHeaderBytes:    16 << 10,
+	}
 	go func() {
 		<-ctx.Done()
 		shutdown, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
@@ -167,8 +178,9 @@ func (c *dbCollector) Collect(ch chan<- prometheus.Metric) {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		c.err = c.db.R.QueryRowContext(ctx, dbQuery).Scan(dest...)
 		cancel()
+		c.fetched = time.Now()
 		if c.err == nil {
-			c.values, c.fetched = v, time.Now()
+			c.values = v
 		}
 	}
 	values, err := c.values, c.err

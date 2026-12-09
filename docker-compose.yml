@@ -3,10 +3,19 @@ services:
     image: ghcr.io/theryecatcher/gopodsync:latest
     build: .
     restart: unless-stopped
+    # Bind loopback by default for use behind a reverse proxy. Use "8080:8080"
+    # only on a trusted local network without TRUST_PROXY.
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080"
+    read_only: true
+    tmpfs:
+      - /tmp:size=32m,noexec,nosuid
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     # The image runs as uid 65532. Create the bind mount with that owner first
-    # (mkdir data && sudo chown 65532:65532 data) or set user to your own uid.
+    # (mkdir -m 0700 data && sudo chown 65532:65532 data) or set user to your own uid.
     # With rootless podman use podman unshare chown 65532:65532 data instead.
     # user: "1000:1000"
     volumes:
