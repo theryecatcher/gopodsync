@@ -1,10 +1,12 @@
 # gopodsync
 
-gopodsync is a podcast sync server you run yourself. It speaks both the
-gpodder.net API and the NextCloud gPodder Sync API, so apps like AntennaPod,
-gPodder, Kasts and Podcast Addict keep your subscriptions and listening
-positions aligned across every device. It ships as one static binary backed by
-SQLite, with a small web UI for managing podcasts, devices and app passwords.
+gopodsync is a lightweight, KISS podcast sync server and browser player built
+for set it and forget it self hosting. It speaks both the gpodder.net API and
+the NextCloud gPodder Sync API, so apps like AntennaPod, gPodder, Kasts and
+Podcast Addict keep your subscriptions and listening positions aligned across
+every device. Everything ships as one static binary backed by SQLite with no
+external services to babysit, paired with a small web UI for managing podcasts,
+playing episodes in the browser, and handling devices and app passwords.
 
 ## Start here
 
