@@ -23,7 +23,7 @@ func TestFeedPage(t *testing.T) {
 		t.Errorf("bare feed %d: %s", code, page)
 	}
 	code, page := b.get("/feed?id=2")
-	if code != 200 || !strings.Contains(page, "Full Cast") || !strings.Contains(page, `data-pos="300"`) || !strings.Contains(page, ">2.mp3<") {
+	if code != 200 || !strings.Contains(page, "Full Cast") || !strings.Contains(page, `data-pos="300"`) || !strings.Contains(page, ">2.mp3<") || !strings.Contains(page, `value="unsubscribe"`) {
 		t.Errorf("full feed %d: %s", code, page)
 	}
 	if strings.Contains(page, "javascript:") {

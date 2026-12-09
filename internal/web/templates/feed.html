@@ -7,6 +7,7 @@
 	<div class="page-actions">
 		<a href="{{.Base}}feed?id={{$sub.ID}}&amp;actions" class="btn sm btn-secondary">List sync actions</a>
 		{{if .Data.CanRefresh}}<form method="post" action="{{.Base}}feed/refresh" class="inline-form"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="id" value="{{$sub.ID}}"><button type="submit" class="btn sm">Refresh</button></form>{{end}}
+		{{if not $sub.Deleted}}<form method="post" action="{{.Base}}subscriptions" class="inline-form" data-confirm="Unsubscribe from this podcast?"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="id" value="{{$sub.ID}}"><button type="submit" name="do" value="unsubscribe" class="btn sm btn-danger-soft">Unsubscribe</button></form>{{end}}
 	</div>
 </div>
 
