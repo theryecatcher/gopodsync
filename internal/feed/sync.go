@@ -2,9 +2,14 @@ package feed
 
 import (
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"net"
+	"net/url"
+	"regexp"
 	"time"
 
 	"github.com/theryecatcher/gopodsync/internal/db"
@@ -82,7 +87,7 @@ func (s *Store) Sync(ctx context.Context, url string, res *Result, f *Feed, fetc
 
 		switch {
 		case fetchErr != nil:
-			_, err = tx.ExecContext(ctx, "UPDATE feeds SET last_error = ? WHERE id = ?", fetchErr.Error(), id)
+			_, err = tx.ExecContext(ctx, "UPDATE feeds SET last_error = ? WHERE id = ?", publicError(fetchErr), id)
 			return err
 		case res.NotModified:
 			_, err = tx.ExecContext(ctx, "UPDATE feeds SET last_error = NULL WHERE id = ?", id)
@@ -179,4 +184,61 @@ func nullTime(t time.Time) any {
 		return nil
 	}
 	return t.Unix()
+}
+
+var httpStatusPattern = regexp.MustCompile(`^HTTP [1-5][0-9]{2}$`)
+
+// publicError maps fetch and parse errors to safe summaries for feeds.last_error
+// so raw feed URLs, credentials, redirect targets and resolver IPs are never stored.
+func publicError(err error) string {
+	var ue *url.Error
+	if errors.As(err, &ue) && ue.Err != nil {
+		err = ue.Err
+	}
+	switch {
+	case errors.Is(err, ErrPrivateAddress):
+		return ErrPrivateAddress.Error()
+	case errors.Is(err, ErrTooLarge):
+		return ErrTooLarge.Error()
+	case errors.Is(err, ErrTooManyRedirects):
+		return ErrTooManyRedirects.Error()
+	case errors.Is(err, ErrNotFeed):
+		return ErrNotFeed.Error()
+	case errors.Is(err, context.DeadlineExceeded):
+		return "request timed out"
+	case errors.Is(err, context.Canceled):
+		return "fetch cancelled"
+	}
+	var statusErr HTTPStatusError
+	if errors.As(err, &statusErr) {
+		return statusErr.Error()
+	}
+	var dnsErr *net.DNSError
+	if errors.As(err, &dnsErr) {
+		if dnsErr.IsTimeout {
+			return "request timed out"
+		}
+		return "DNS lookup failed"
+	}
+	var (
+		certInvalid x509.CertificateInvalidError
+		certHost    x509.HostnameError
+		certAuth    x509.UnknownAuthorityError
+		tlsHeader   tls.RecordHeaderError
+	)
+	if errors.As(err, &certInvalid) || errors.As(err, &certHost) || errors.As(err, &certAuth) || errors.As(err, &tlsHeader) {
+		return "TLS error"
+	}
+	var netErr net.Error
+	if errors.As(err, &netErr) && netErr.Timeout() {
+		return "request timed out"
+	}
+	var opErr *net.OpError
+	if errors.As(err, &opErr) {
+		return "connection failed"
+	}
+	if s := err.Error(); httpStatusPattern.MatchString(s) {
+		return s
+	}
+	return "feed fetch failed"
 }

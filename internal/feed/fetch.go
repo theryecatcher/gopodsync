@@ -21,6 +21,18 @@ var ErrPrivateAddress = errors.New("feed address is not public")
 // ErrTooLarge is returned when a feed body exceeds the size limit.
 var ErrTooLarge = errors.New("feed body too large")
 
+// ErrTooManyRedirects is returned when a feed exceeds the redirect limit.
+var ErrTooManyRedirects = errors.New("too many redirects")
+
+// HTTPStatusError is returned when a feed host answers with a non-200 status.
+type HTTPStatusError struct {
+	Code int
+}
+
+func (e HTTPStatusError) Error() string {
+	return fmt.Sprintf("HTTP %d", e.Code)
+}
+
 // Result is the outcome of one fetch.
 type Result struct {
 	NotModified  bool
@@ -62,7 +74,7 @@ func NewFetcher(allowPrivate bool) *Fetcher {
 			Timeout:   10 * time.Second,
 			CheckRedirect: func(_ *http.Request, via []*http.Request) error {
 				if len(via) > 5 {
-					return errors.New("too many redirects")
+					return ErrTooManyRedirects
 				}
 				return nil
 			},
@@ -143,7 +155,7 @@ func (f *Fetcher) Fetch(ctx context.Context, url, etag, lastModified string) (*R
 		return &Result{NotModified: true, ETag: etag, LastModified: lastModified}, nil
 	}
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("HTTP %d", resp.StatusCode)
+		return nil, HTTPStatusError{Code: resp.StatusCode}
 	}
 	body, err := io.ReadAll(io.LimitReader(resp.Body, f.maxBody+1))
 	if err != nil {

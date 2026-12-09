@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"net"
 	"net/url"
 	"reflect"
 	"slices"
@@ -338,5 +339,64 @@ func TestRedactFeedLog(t *testing.T) {
 	inner := errors.New("timeout")
 	if got := redactErr(&url.Error{Op: "Get", URL: raw, Err: inner}); !errors.Is(got, inner) || strings.Contains(got.Error(), "tok123") {
 		t.Errorf("redactErr = %v", got)
+	}
+}
+
+func TestSyncSanitizesLastError(t *testing.T) {
+	ctx := context.Background()
+	d := seed(t)
+	s := NewStore(d)
+
+	secretURL := "https://user:secret@feeds.example.org/private/tok999?key=abc"
+	cases := []struct {
+		err  error
+		want string
+	}{
+		{
+			err:  &url.Error{Op: "Get", URL: secretURL, Err: &net.DNSError{Err: "no such host", Name: "feeds.example.org", Server: "10.96.0.10:53"}},
+			want: "DNS lookup failed",
+		},
+		{
+			err:  &url.Error{Op: "Get", URL: secretURL, Err: &net.OpError{Op: "dial", Net: "tcp", Err: errors.New("connection refused")}},
+			want: "connection failed",
+		},
+		{
+			err:  &url.Error{Op: "Get", URL: secretURL, Err: ErrPrivateAddress},
+			want: ErrPrivateAddress.Error(),
+		},
+		{
+			err:  &url.Error{Op: "Get", URL: secretURL, Err: context.DeadlineExceeded},
+			want: "request timed out",
+		},
+		{
+			err:  HTTPStatusError{Code: 404},
+			want: "HTTP 404",
+		},
+		{
+			err:  ErrNotFeed,
+			want: ErrNotFeed.Error(),
+		},
+		{
+			err:  &url.Error{Op: "Get", URL: secretURL, Err: errors.New("internal detail 10.0.0.5")},
+			want: "feed fetch failed",
+		},
+	}
+
+	for _, tc := range cases {
+		if err := s.Sync(ctx, feedURL, nil, nil, tc.err); err != nil {
+			t.Fatal(err)
+		}
+		var got string
+		if err := d.R.QueryRow("SELECT last_error FROM feeds WHERE url = ?", feedURL).Scan(&got); err != nil {
+			t.Fatal(err)
+		}
+		if got != tc.want {
+			t.Errorf("%v -> %q, want %q", tc.err, got, tc.want)
+		}
+		for _, leak := range []string{"secret", "tok999", "10.96.0.10", "10.0.0.5"} {
+			if strings.Contains(got, leak) {
+				t.Errorf("last_error leaked %q: %q", leak, got)
+			}
+		}
 	}
 }
