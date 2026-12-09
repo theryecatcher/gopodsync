@@ -58,6 +58,7 @@ func New(cfg *config.Config, d *db.DB, log *slog.Logger) *Server {
 		AppPasswords: auth.NewAppPasswords(d),
 		Limiter:      auth.NewRateLimiter(10, time.Minute),
 		IPLimiter:    auth.NewRateLimiter(50, time.Minute),
+		UserLimiter:  auth.NewRateLimiter(100, 10*time.Minute),
 	}
 	s := &Server{
 		cfg: cfg, db: d, log: log, api: api.New(cfg, d, log, rv), auth: rv,

@@ -7,7 +7,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"math/big"
-	"net"
 	"net/http"
 	"strconv"
 	"strings"
@@ -94,7 +93,7 @@ func (s *Server) renderRegister(w http.ResponseWriter, r *http.Request, status i
 
 func (s *Server) register(w http.ResponseWriter, r *http.Request) {
 	name := strings.TrimSpace(r.PostFormValue("login"))
-	ip, _, _ := net.SplitHostPort(r.RemoteAddr)
+	ip := auth.ClientBucket(r.RemoteAddr)
 	if !s.registrations.Allow(ip) {
 		s.renderError(w, r, http.StatusTooManyRequests, "Too many registrations from your address, try again later.")
 		return

@@ -1,10 +1,12 @@
 package auth
 
 import (
+	"context"
 	"crypto/sha256"
 	"errors"
 	"net"
 	"net/http"
+	"net/netip"
 	"slices"
 	"strings"
 	"sync"
@@ -42,9 +44,11 @@ type Resolver struct {
 	Users        *Users
 	Sessions     *Sessions
 	AppPasswords *AppPasswords
-	// Limiter is keyed by client IP and username, IPLimiter by IP alone.
-	Limiter   *RateLimiter
-	IPLimiter *RateLimiter
+	// Limiter is keyed by client IP and username, IPLimiter by IP alone,
+	// and UserLimiter globally by username.
+	Limiter     *RateLimiter
+	IPLimiter   *RateLimiter
+	UserLimiter *RateLimiter
 	// OnFailure is called for every failed attempt, for metrics.
 	OnFailure func(method string)
 
@@ -67,13 +71,15 @@ func (rv *Resolver) resolve(r *http.Request, username string) (*Result, error) {
 	ctx := r.Context()
 
 	if i := strings.LastIndex(username, "__"); i >= 0 {
-		ip, key := clientIP(r), clientIP(r)+"|"+username[:i]
-		if err := rv.allow(ip, key); err != nil {
+		name := username[:i]
+		ip := ClientBucket(r.RemoteAddr)
+		key := ip + "|" + name
+		if err := rv.allow(ip, key, name); err != nil {
 			return nil, err
 		}
 		u, err := rv.Users.ByToken(ctx, username)
 		if errors.Is(err, ErrNoUser) {
-			return nil, rv.fail(ip, key, MethodToken, unauthorized("Invalid gpodder token"))
+			return nil, rv.fail(ip, key, name, MethodToken, unauthorized("Invalid gpodder token"))
 		}
 		if err != nil {
 			return nil, err
@@ -102,16 +108,19 @@ func (rv *Resolver) resolve(r *http.Request, username string) (*Result, error) {
 // every request and the lookup is cheap, then the bcrypt password.
 func (rv *Resolver) basic(r *http.Request, name, pw string) (*Result, error) {
 	ctx := r.Context()
-	ip, key := clientIP(r), clientIP(r)+"|"+name
-	if err := rv.allow(ip, key); err != nil {
+	ip := ClientBucket(r.RemoteAddr)
+	key := ip + "|" + name
+	if err := rv.allow(ip, key, name); err != nil {
 		return nil, err
 	}
 
 	u, err := rv.Users.ByName(ctx, name)
 	if errors.Is(err, ErrNoUser) {
 		// Spend the same time as a wrong password so names cannot be probed.
-		VerifyPassword(dummyHash, pw)
-		return nil, rv.fail(ip, key, MethodPassword, unauthorized("Invalid username/password"))
+		if _, err := verifyPasswordCtx(ctx, dummyHash, pw); err != nil {
+			return nil, err
+		}
+		return nil, rv.fail(ip, key, name, MethodPassword, unauthorized("Invalid username/password"))
 	}
 	if err != nil {
 		return nil, err
@@ -126,29 +135,41 @@ func (rv *Resolver) basic(r *http.Request, name, pw string) (*Result, error) {
 			return &Result{User: u, Method: MethodAppPassword, AppPasswordID: id}, nil
 		}
 	}
-	if rv.cache.verify(u.Password, pw) {
+	ok, err := rv.cache.verify(ctx, u.Password, pw)
+	if err != nil {
+		return nil, err
+	}
+	if ok {
 		return &Result{User: u, Method: MethodPassword}, nil
 	}
-	return nil, rv.fail(ip, key, MethodPassword, unauthorized("Invalid username/password"))
+	return nil, rv.fail(ip, key, name, MethodPassword, unauthorized("Invalid username/password"))
 }
 
 // Password checks a login form. It shares the rate limits of the API but
 // accepts only the account password, never an app password.
 func (rv *Resolver) Password(r *http.Request, name, pw string) (*User, error) {
-	ip, key := clientIP(r), clientIP(r)+"|"+name
-	if err := rv.allow(ip, key); err != nil {
+	ctx := r.Context()
+	ip := ClientBucket(r.RemoteAddr)
+	key := ip + "|" + name
+	if err := rv.allow(ip, key, name); err != nil {
 		return nil, err
 	}
-	u, err := rv.Users.ByName(r.Context(), name)
+	u, err := rv.Users.ByName(ctx, name)
 	if errors.Is(err, ErrNoUser) {
-		VerifyPassword(dummyHash, pw)
-		return nil, rv.fail(ip, key, MethodPassword, unauthorized("Invalid username or password"))
+		if _, err := verifyPasswordCtx(ctx, dummyHash, pw); err != nil {
+			return nil, err
+		}
+		return nil, rv.fail(ip, key, name, MethodPassword, unauthorized("Invalid username or password"))
 	}
 	if err != nil {
 		return nil, err
 	}
-	if !VerifyPassword(u.Password, pw) {
-		return nil, rv.fail(ip, key, MethodPassword, unauthorized("Invalid username or password"))
+	ok, err := verifyPasswordCtx(ctx, u.Password, pw)
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
+		return nil, rv.fail(ip, key, name, MethodPassword, unauthorized("Invalid username or password"))
 	}
 	return u, nil
 }
@@ -179,19 +200,24 @@ func (rv *Resolver) UserFromSession(r *http.Request, kinds ...string) (*User, *S
 	return u, sess, err
 }
 
-func (rv *Resolver) allow(ip, key string) error {
-	if (rv.Limiter != nil && !rv.Limiter.Allow(key)) || (rv.IPLimiter != nil && !rv.IPLimiter.Allow(ip)) {
+func (rv *Resolver) allow(ip, key, name string) error {
+	if (rv.Limiter != nil && !rv.Limiter.Allow(key)) ||
+		(rv.IPLimiter != nil && !rv.IPLimiter.Allow(ip)) ||
+		(rv.UserLimiter != nil && name != "" && !rv.UserLimiter.Allow(name)) {
 		return &Error{Code: http.StatusTooManyRequests, Message: "Too many failed login attempts, try again later"}
 	}
 	return nil
 }
 
-func (rv *Resolver) fail(ip, key, method string, err *Error) error {
+func (rv *Resolver) fail(ip, key, name, method string, err *Error) error {
 	if rv.Limiter != nil {
 		rv.Limiter.Fail(key)
 	}
 	if rv.IPLimiter != nil {
 		rv.IPLimiter.Fail(ip)
+	}
+	if rv.UserLimiter != nil && name != "" {
+		rv.UserLimiter.Fail(name)
 	}
 	if rv.OnFailure != nil {
 		rv.OnFailure(method)
@@ -199,12 +225,23 @@ func (rv *Resolver) fail(ip, key, method string, err *Error) error {
 	return err
 }
 
-func clientIP(r *http.Request) string {
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
+// ClientBucket normalizes remoteAddr into a rate limit key. IPv4 addresses keep
+// their full address; IPv6 addresses are masked to /64 so host identifier
+// rotation within a standard allocation cannot bypass per IP limits.
+func ClientBucket(remoteAddr string) string {
+	host, _, err := net.SplitHostPort(remoteAddr)
 	if err != nil {
-		return r.RemoteAddr
+		host = remoteAddr
 	}
-	return host
+	addr, err := netip.ParseAddr(host)
+	if err != nil {
+		return host
+	}
+	addr = addr.Unmap()
+	if addr.Is6() {
+		return netip.PrefixFrom(addr, 64).Masked().String()
+	}
+	return addr.String()
 }
 
 // dummyHash is a bcrypt hash of a random string, verified for unknown users.
@@ -220,7 +257,7 @@ type verifyCache struct {
 
 const verifyCacheTTL = 10 * time.Minute
 
-func (c *verifyCache) verify(hash, pw string) bool {
+func (c *verifyCache) verify(ctx context.Context, hash, pw string) (bool, error) {
 	key := sha256.Sum256([]byte(hash + "\x00" + pw))
 	now := time.Now()
 
@@ -228,10 +265,11 @@ func (c *verifyCache) verify(hash, pw string) bool {
 	exp, ok := c.entries[key]
 	c.mu.Unlock()
 	if ok && now.Before(exp) {
-		return true
+		return true, nil
 	}
-	if !VerifyPassword(hash, pw) {
-		return false
+	ok, err := verifyPasswordCtx(ctx, hash, pw)
+	if err != nil || !ok {
+		return false, err
 	}
 
 	c.mu.Lock()
@@ -240,5 +278,5 @@ func (c *verifyCache) verify(hash, pw string) bool {
 		c.entries = map[[32]byte]time.Time{}
 	}
 	c.entries[key] = now.Add(verifyCacheTTL)
-	return true
+	return true, nil
 }

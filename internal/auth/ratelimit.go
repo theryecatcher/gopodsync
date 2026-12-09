@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"slices"
 	"sync"
 	"time"
 )
@@ -61,17 +62,27 @@ func (l *RateLimiter) Fail(key string) {
 	b.last = now
 }
 
-// evict drops refilled buckets, or an arbitrary one when none has refilled.
+// evict drops refilled buckets, or the oldest 10% when none has refilled.
 func (l *RateLimiter) evict(now time.Time) {
 	for k, b := range l.buckets {
 		if l.tokens(b, now) >= l.burst {
 			delete(l.buckets, k)
 		}
 	}
-	for k := range l.buckets {
-		if len(l.buckets) < maxKeys {
-			break
-		}
-		delete(l.buckets, k)
+	target := maxKeys - maxKeys/10
+	if len(l.buckets) <= target {
+		return
+	}
+	type entry struct {
+		key  string
+		last time.Time
+	}
+	all := make([]entry, 0, len(l.buckets))
+	for k, b := range l.buckets {
+		all = append(all, entry{k, b.last})
+	}
+	slices.SortFunc(all, func(a, b entry) int { return a.last.Compare(b.last) })
+	for _, e := range all[:len(all)-target] {
+		delete(l.buckets, e.key)
 	}
 }
