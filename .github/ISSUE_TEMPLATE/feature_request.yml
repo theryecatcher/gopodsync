@@ -1,0 +1,26 @@
+name: Feature request
+description: Suggest an improvement or new capability for gopodsync
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem does this solve
+      description: Describe the workflow or frustration you ran into.
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What you would like to see
+      description: Explain how you expect this to behave.
+    validations:
+      required: true
+
+  - type: textarea
+    id: clients
+    attributes:
+      label: Podcast apps or standards involved
+      description: Mention any podcast clients or API behaviour this relates to.

@@ -1,0 +1,84 @@
+name: triage
+
+on:
+  issues:
+    types: [opened, labeled, assigned, closed]
+
+permissions:
+  issues: write
+
+jobs:
+  triage:
+    runs-on: ubuntu-latest
+    steps:
+      - name: manage triage label
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const { owner, repo } = context.repo;
+            const issueNumber = context.payload.issue.number;
+            const action = context.payload.action;
+            const triageLabel = "needs-triage";
+            const resolvedLabels = new Set([
+              "accepted",
+              "confirmed",
+              "duplicate",
+              "good first issue",
+              "invalid",
+              "question",
+              "wontfix",
+            ]);
+
+            if (action === "opened") {
+              try {
+                await github.rest.issues.getLabel({ owner, repo, name: triageLabel });
+              } catch (err) {
+                if (err.status === 404) {
+                  await github.rest.issues.createLabel({
+                    owner,
+                    repo,
+                    name: triageLabel,
+                    color: "fbca04",
+                    description: "Awaiting initial maintainer review",
+                  });
+                } else {
+                  throw err;
+                }
+              }
+              await github.rest.issues.addLabels({
+                owner,
+                repo,
+                issue_number: issueNumber,
+                labels: [triageLabel],
+              });
+              return;
+            }
+
+            const hasTriage = (context.payload.issue.labels || []).some(
+              (l) => l.name === triageLabel
+            );
+            if (!hasTriage) {
+              return;
+            }
+
+            const shouldRemove =
+              action === "assigned" ||
+              action === "closed" ||
+              (action === "labeled" &&
+                context.payload.label &&
+                resolvedLabels.has(context.payload.label.name));
+
+            if (shouldRemove) {
+              try {
+                await github.rest.issues.removeLabel({
+                  owner,
+                  repo,
+                  issue_number: issueNumber,
+                  name: triageLabel,
+                });
+              } catch (err) {
+                if (err.status !== 404) {
+                  throw err;
+                }
+              }
+            }

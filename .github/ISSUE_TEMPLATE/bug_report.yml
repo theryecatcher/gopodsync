@@ -1,0 +1,69 @@
+name: Bug report
+description: Report a problem with gopodsync, a sync client, or the web UI
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report this. Please leave out passwords,
+        client secrets, and private podcast feed URLs containing tokens.
+
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened
+      description: Tell us what went wrong and what you expected to happen instead.
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Short steps that let us trigger the issue.
+      placeholder: |
+        1. Log in to the web UI
+        2. Subscribe to a feed or sync from AntennaPod
+        3. See error
+    validations:
+      required: true
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - gpodder.net sync API
+        - NextCloud sync API
+        - Web UI
+        - Feed fetcher or parser
+        - OpenID Connect sign in
+        - CLI or database
+        - Container or installation
+        - Other
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: gopodsync version
+      description: Output of `gopodsync version` or the container image tag.
+      placeholder: "v0.1.0"
+    validations:
+      required: true
+
+  - type: input
+    id: client
+    attributes:
+      label: Podcast app and environment
+      description: Client app version, container runtime or OS, and reverse proxy if any.
+      placeholder: "AntennaPod 3.x, rootless podman behind Caddy"
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant logs
+      description: Paste any relevant log lines (redact secrets and private feed tokens).
+      render: text

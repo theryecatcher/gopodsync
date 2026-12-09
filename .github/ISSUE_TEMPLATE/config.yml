@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/theryecatcher/gopodsync/security/advisories/new
+    about: Please report security issues privately through GitHub Security Advisories instead of opening a public issue.
+  - name: Documentation
+    url: https://theryecatcher.github.io/gopodsync/
+    about: Setup, configuration, app connection guides, and troubleshooting.
