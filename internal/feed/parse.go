@@ -157,6 +157,8 @@ func ParseDuration(s string) int {
 }
 
 var (
+	looseHTML  = regexp.MustCompile(`(?i)^\s*(?:<!--[\s\S]*?-->\s*)*(?:<!doctype\s+html|<html[\s>])`)
+	looseRoot  = regexp.MustCompile(`(?i)<(?:rss|channel|feed|rdf:rdf)[\s>]`)
 	looseItem  = regexp.MustCompile(`(?is)<item[^>]*>(.+?)</item>`)
 	cdata      = strings.NewReplacer("<![CDATA[", "", "]]>", "")
 	tagCache   = map[string]*regexp.Regexp{}
@@ -203,6 +205,9 @@ func looseTime(s string) time.Time {
 // break XML parsers.
 func parseLoose(body []byte) (*Feed, error) {
 	s := string(body)
+	if looseHTML.MatchString(s[:min(len(s), 2048)]) || !looseRoot.MatchString(s) {
+		return nil, ErrNotFeed
+	}
 	items := looseItem.FindAllStringSubmatch(s, -1)
 	channel := looseItem.ReplaceAllString(s, "")
 

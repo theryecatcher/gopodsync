@@ -70,6 +70,9 @@ func TestParseEmptyAndGarbage(t *testing.T) {
 	if _, err := Parse([]byte("<html><body>404</body></html>")); !errors.Is(err, ErrNotFeed) {
 		t.Errorf("html page: %v", err)
 	}
+	if _, err := Parse([]byte("<!DOCTYPE html><html><head><title>Show | Podcast Addict</title></head><body><p>Not a feed</p></body></html>")); !errors.Is(err, ErrNotFeed) {
+		t.Errorf("html page with title: %v", err)
+	}
 }
 
 func TestParseDuration(t *testing.T) {
