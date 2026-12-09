@@ -146,3 +146,24 @@ func TestTxReleasesWriterOnPanic(t *testing.T) {
 		t.Fatal("panicked transaction committed")
 	}
 }
+
+func TestDBFilePermissionsAndJournalValidation(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "perm.sqlite")
+	d, err := open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+
+	st, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.Mode().Perm() != 0o600 {
+		t.Errorf("db mode = %o, want 0600", st.Mode().Perm())
+	}
+
+	if _, err := db.Open(context.Background(), filepath.Join(t.TempDir(), "bad.sqlite"), db.Options{JournalMode: "WAL; DROP TABLE users"}); err == nil {
+		t.Fatal("invalid journal mode accepted")
+	}
+}

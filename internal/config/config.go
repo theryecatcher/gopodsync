@@ -145,8 +145,13 @@ func (c *Config) SecretFile() string {
 	return filepath.Join(c.DataRoot, "secret")
 }
 
+const minSecretLen = 32
+
 func (c *Config) loadSecret(lookup LookupFunc) error {
 	if v, ok := lookup("SECRET_KEY"); ok && v != "" {
+		if len(v) < minSecretLen {
+			return fmt.Errorf("SECRET_KEY: must be at least %d characters", minSecretLen)
+		}
 		c.SecretKey = []byte(v)
 		return nil
 	}
@@ -154,6 +159,12 @@ func (c *Config) loadSecret(lookup LookupFunc) error {
 	b, err := os.ReadFile(path)
 	if err == nil {
 		if s := strings.TrimSpace(string(b)); s != "" {
+			if len(s) < minSecretLen {
+				return fmt.Errorf("secret file %s: must be at least %d characters", path, minSecretLen)
+			}
+			if st, err := os.Stat(path); err == nil && st.Mode().Perm()&0o077 != 0 {
+				_ = os.Chmod(path, 0o600)
+			}
 			c.SecretKey = []byte(s)
 			return nil
 		}

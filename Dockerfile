@@ -10,7 +10,7 @@ COPY . .
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath \
 	-ldflags="-s -w -X github.com/theryecatcher/gopodsync/internal/buildinfo.Version=${VERSION} -X github.com/theryecatcher/gopodsync/internal/buildinfo.Commit=${COMMIT}" \
 	-o /out/gopodsync ./cmd/gopodsync
-RUN mkdir /out/data
+RUN mkdir -m 0700 /out/data
 
 FROM gcr.io/distroless/static:nonroot
 COPY --from=build /out/gopodsync /gopodsync

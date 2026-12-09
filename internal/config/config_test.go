@@ -125,16 +125,23 @@ func TestSecretGenerated(t *testing.T) {
 
 func TestSecretFromEnv(t *testing.T) {
 	dir := t.TempDir()
-	lookup := env(map[string]string{"DATA_ROOT": dir, "SECRET_KEY": "s3cret"})
+	secret := "0123456789abcdef0123456789abcdef"
+	lookup := env(map[string]string{"DATA_ROOT": dir, "SECRET_KEY": secret})
 	c, _ := Parse(lookup)
 	if err := c.loadSecret(lookup); err != nil {
 		t.Fatal(err)
 	}
-	if string(c.SecretKey) != "s3cret" {
+	if string(c.SecretKey) != secret {
 		t.Errorf("secret %q", c.SecretKey)
 	}
 	if _, err := os.Stat(c.SecretFile()); !os.IsNotExist(err) {
 		t.Error("secret file written despite SECRET_KEY")
+	}
+
+	short := env(map[string]string{"DATA_ROOT": dir, "SECRET_KEY": "short"})
+	c2, _ := Parse(short)
+	if err := c2.loadSecret(short); err == nil {
+		t.Error("short SECRET_KEY accepted")
 	}
 }
 

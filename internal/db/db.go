@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 
 	_ "modernc.org/sqlite" // registers the "sqlite" driver
@@ -31,10 +32,25 @@ func Open(ctx context.Context, path string, opts Options) (*DB, error) {
 	if opts.JournalMode == "" {
 		opts.JournalMode = "WAL"
 	}
+	opts.JournalMode = strings.ToUpper(opts.JournalMode)
+	switch opts.JournalMode {
+	case "WAL", "DELETE", "TRUNCATE", "PERSIST", "MEMORY", "OFF":
+	default:
+		return nil, fmt.Errorf("unsupported journal mode %q", opts.JournalMode)
+	}
 	if dir := filepath.Dir(path); dir != "" {
 		if err := os.MkdirAll(dir, 0o750); err != nil {
 			return nil, err
 		}
+	}
+	// Pre-create with 0600 so the main DB and SQLite's WAL/SHM siblings are not world-readable.
+	if f, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE, 0o600); err != nil {
+		return nil, err
+	} else if err := f.Close(); err != nil {
+		return nil, err
+	}
+	if err := os.Chmod(path, 0o600); err != nil {
+		return nil, err
 	}
 
 	w, err := sql.Open("sqlite", dsn(path, true))
@@ -55,6 +71,8 @@ func Open(ctx context.Context, path string, opts Options) (*DB, error) {
 		w.Close()
 		return nil, err
 	}
+	r.SetMaxOpenConns(max(4, runtime.NumCPU()))
+	r.SetMaxIdleConns(4)
 
 	d := &DB{W: w, R: r, Path: path}
 	if err := d.Migrate(ctx); err != nil {
