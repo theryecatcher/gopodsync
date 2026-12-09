@@ -89,7 +89,7 @@
 
 	function play(row) {
 		var media = row.dataset.media || null;
-		if (!media) {
+		if (!media || !/^https?:\/\//i.test(media)) {
 			return;
 		}
 

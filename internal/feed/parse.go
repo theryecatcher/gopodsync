@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"html"
+	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
@@ -50,19 +51,37 @@ func Parse(body []byte) (*Feed, error) {
 	return fromGofeed(gf), nil
 }
 
+func httpURL(raw string) string {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return ""
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" {
+		return ""
+	}
+	switch strings.ToLower(u.Scheme) {
+	case "http", "https":
+		return raw
+	}
+	return ""
+}
+
 func fromGofeed(gf *gofeed.Feed) *Feed {
 	f := &Feed{
 		Title:       strings.TrimSpace(gf.Title),
 		Description: strings.TrimSpace(gf.Description),
-		Website:     gf.Link,
+		Website:     httpURL(gf.Link),
 		Language:    language(gf.Language),
 		GUID:        extValue(gf.Extensions, "podcast", "guid"),
 	}
 	if gf.Image != nil {
-		f.ImageURL = gf.Image.URL
+		f.ImageURL = httpURL(gf.Image.URL)
 	}
 	if gf.ITunesExt != nil && gf.ITunesExt.Image != "" {
-		f.ImageURL = gf.ITunesExt.Image
+		if u := httpURL(gf.ITunesExt.Image); u != "" {
+			f.ImageURL = u
+		}
 	}
 	if t := firstTime(gf.PublishedParsed, gf.UpdatedParsed); t != nil {
 		f.PubDate = t.UTC()
@@ -71,8 +90,8 @@ func fromGofeed(gf *gofeed.Feed) *Feed {
 	for _, it := range gf.Items {
 		media := ""
 		for _, enc := range it.Enclosures {
-			if enc.URL != "" {
-				media = strings.TrimSpace(enc.URL)
+			if u := httpURL(enc.URL); u != "" {
+				media = u
 				break
 			}
 		}
@@ -82,7 +101,7 @@ func fromGofeed(gf *gofeed.Feed) *Feed {
 		ep := Episode{
 			MediaURL:    media,
 			GUID:        strings.TrimSpace(it.GUID),
-			URL:         it.Link,
+			URL:         httpURL(it.Link),
 			Title:       strings.TrimSpace(it.Title),
 			Description: strings.TrimSpace(it.Description),
 		}
@@ -90,11 +109,11 @@ func fromGofeed(gf *gofeed.Feed) *Feed {
 			ep.Description = strings.TrimSpace(it.Content)
 		}
 		if it.Image != nil {
-			ep.ImageURL = it.Image.URL
+			ep.ImageURL = httpURL(it.Image.URL)
 		}
 		if it.ITunesExt != nil {
-			if it.ITunesExt.Image != "" {
-				ep.ImageURL = it.ITunesExt.Image
+			if u := httpURL(it.ITunesExt.Image); u != "" {
+				ep.ImageURL = u
 			}
 			ep.Duration = ParseDuration(it.ITunesExt.Duration)
 		}
@@ -214,14 +233,14 @@ func parseLoose(body []byte) (*Feed, error) {
 	f := &Feed{
 		Title:       tag(channel, "title"),
 		Description: tag(channel, "description"),
-		Website:     tag(channel, "link"),
+		Website:     httpURL(tag(channel, "link")),
 		Language:    language(tag(channel, "language")),
 		GUID:        tag(channel, "podcast:guid"),
 		PubDate:     looseTime(tag(channel, "pubDate")),
-		ImageURL:    attr(channel, "itunes:image", "href"),
+		ImageURL:    httpURL(attr(channel, "itunes:image", "href")),
 	}
 	if f.ImageURL == "" {
-		f.ImageURL = tag(tag(channel, "image"), "url")
+		f.ImageURL = httpURL(tag(tag(channel, "image"), "url"))
 	}
 	if f.Title == "" {
 		return nil, ErrNotFeed
@@ -229,17 +248,17 @@ func parseLoose(body []byte) (*Feed, error) {
 
 	for _, m := range items {
 		it := m[1]
-		media := attr(it, "enclosure", "url")
+		media := httpURL(attr(it, "enclosure", "url"))
 		if media == "" {
 			continue
 		}
 		ep := Episode{
 			MediaURL:    media,
 			GUID:        tag(it, "guid"),
-			URL:         tag(it, "link"),
+			URL:         httpURL(tag(it, "link")),
 			Title:       tag(it, "title"),
 			Description: tag(it, "description"),
-			ImageURL:    attr(it, "itunes:image", "href"),
+			ImageURL:    httpURL(attr(it, "itunes:image", "href")),
 			Duration:    ParseDuration(tag(it, "itunes:duration")),
 			PubDate:     looseTime(tag(it, "pubDate")),
 		}

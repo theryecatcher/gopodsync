@@ -118,3 +118,61 @@ func TestCookieWritesNeedSameOrigin(t *testing.T) {
 		t.Errorf("no origin: %d", code)
 	}
 }
+
+func TestWebSessionAPIHardening(t *testing.T) {
+	e := newEnv(t)
+	webSess, err := e.auth.Sessions.Create(context.Background(), auth.KindWeb, e.user.ID, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cookie := &http.Cookie{Name: auth.CookieName, Value: webSess.ID}
+
+	// Web session writes require an explicit same-origin Origin header.
+	post := func(path, origin string) int {
+		hr := httptest.NewRequest("POST", "/", strings.NewReader(`[]`))
+		hr.URL.Path = path
+		hr.AddCookie(cookie)
+		if origin != "" {
+			hr.Header.Set("Origin", origin)
+		}
+		w := httptest.NewRecorder()
+		e.api.ServeHTTP(w, hr)
+		return w.Code
+	}
+	if code := post("api/2/episodes/current.json", ""); code != 403 {
+		t.Errorf("web session write without Origin: %d, want 403", code)
+	}
+	if code := post("api/2/episodes/current.json", "https://evil.example.com"); code != 403 {
+		t.Errorf("web session write with foreign Origin: %d, want 403", code)
+	}
+	if code := post("api/2/episodes/current.json", "http://example.com"); code != 200 {
+		t.Errorf("web session write with same Origin: %d, want 200", code)
+	}
+
+	// API logout must not allow cross-origin or missing-Origin logout of KindWeb sessions.
+	if code := post("api/2/auth/alice/logout.json", ""); code != 403 {
+		t.Errorf("web session logout without Origin: %d, want 403", code)
+	}
+	if code := post("api/2/auth/alice/logout.json", "https://sub.example.com"); code != 403 {
+		t.Errorf("web session logout from sibling origin: %d, want 403", code)
+	}
+
+	// Web session GET must not auto-create a new device.
+	getReq := httptest.NewRequest("GET", "/", nil)
+	getReq.URL.Path = "api/2/subscriptions/current/injected-dev.json"
+	getReq.AddCookie(cookie)
+	w := httptest.NewRecorder()
+	e.api.ServeHTTP(w, getReq)
+	if w.Code != 404 {
+		t.Fatalf("web session GET unknown device: %d, want 404 (%s)", w.Code, w.Body)
+	}
+	if list, _ := e.api.subs.List(context.Background(), e.user.ID); len(list) != 0 {
+		t.Fatalf("GET created device(s): %+v", list)
+	}
+
+	// Device IDs longer than 128 chars are rejected.
+	longID := strings.Repeat("a", 129)
+	if w := e.basic("GET", "api/2/subscriptions/alice/"+longID+".json", ""); w.Code != 400 {
+		t.Errorf("overlong device id: %d, want 400", w.Code)
+	}
+}

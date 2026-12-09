@@ -47,8 +47,20 @@ func NewStore(d *db.DB, syncDefault bool) *Store {
 	return &Store{db: d, syncDefault: syncDefault, now: time.Now}
 }
 
+const maxDeviceIDLen = 128
+
 // ValidDeviceID reports whether id is an acceptable device id.
-func ValidDeviceID(id string) bool { return validDeviceID.MatchString(id) }
+func ValidDeviceID(id string) bool {
+	return len(id) <= maxDeviceIDLen && validDeviceID.MatchString(id)
+}
+
+// LookupDevice returns an existing device without creating one.
+func (s *Store) LookupDevice(ctx context.Context, userID int64, deviceID string) (*Device, error) {
+	if !ValidDeviceID(deviceID) {
+		return nil, ErrInvalidDevice
+	}
+	return lookupDevice(ctx, s.db.R, userID, deviceID)
+}
 
 // EnsureDevice returns the device, creating it on first reference as
 // gpodder.net does. "default" names the user's first device. last_seen is

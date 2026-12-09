@@ -75,6 +75,38 @@ func TestParseEmptyAndGarbage(t *testing.T) {
 	}
 }
 
+func TestParseRejectsNonHTTPURLs(t *testing.T) {
+	xml := `<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd">
+  <channel>
+    <title>Sketchy Feed</title>
+    <link>javascript:alert(1)</link>
+    <itunes:image href="/api/2/subscriptions/current/evil-dev.json"/>
+    <item>
+      <title>Bad enclosure</title>
+      <link>data:text/html,hi</link>
+      <enclosure url="javascript:alert(2)" type="audio/mpeg"/>
+    </item>
+    <item>
+      <title>Good enclosure</title>
+      <link>https://example.org/ep1</link>
+      <itunes:image href="/relative.png"/>
+      <enclosure url="https://cdn.example.org/ep1.mp3" type="audio/mpeg"/>
+    </item>
+  </channel>
+</rss>`
+	f, err := Parse([]byte(xml))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f.Website != "" || f.ImageURL != "" {
+		t.Errorf("non-http feed URLs kept: website=%q image=%q", f.Website, f.ImageURL)
+	}
+	if len(f.Episodes) != 1 || f.Episodes[0].MediaURL != "https://cdn.example.org/ep1.mp3" || f.Episodes[0].ImageURL != "" {
+		t.Errorf("unexpected episodes: %+v", f.Episodes)
+	}
+}
+
 func TestParseDuration(t *testing.T) {
 	for in, want := range map[string]int{
 		"1:02:03": 3723, "62:03": 3723, "3723": 3723, "3723.5": 3723, " 90 ": 90,

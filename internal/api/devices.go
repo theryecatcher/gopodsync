@@ -56,11 +56,23 @@ func (a *API) devices(w http.ResponseWriter, r *http.Request, rt Route, u *auth.
 	return Errorf(http.StatusMethodNotAllowed, "Invalid HTTP method: %s", r.Method)
 }
 
-// device resolves the route's device for u, creating it on first reference.
+// device resolves the route's device for u, creating it on first reference
+// unless the request is a browser web session GET (preventing state mutation on GET).
 func (a *API) device(r *http.Request, rt Route, u *auth.User) (*subs.Device, error) {
-	dev, err := a.subs.EnsureDevice(r.Context(), u.ID, rt.DeviceID)
+	var (
+		dev *subs.Device
+		err error
+	)
+	if isReadOnlyDevice(r) {
+		dev, err = a.subs.LookupDevice(r.Context(), u.ID, rt.DeviceID)
+	} else {
+		dev, err = a.subs.EnsureDevice(r.Context(), u.ID, rt.DeviceID)
+	}
 	if errors.Is(err, subs.ErrInvalidDevice) {
 		return nil, Errorf(http.StatusBadRequest, "Invalid device ID")
+	}
+	if errors.Is(err, subs.ErrNoDevice) {
+		return nil, Errorf(http.StatusNotFound, "Device not found")
 	}
 	return dev, err
 }

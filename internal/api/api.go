@@ -2,6 +2,7 @@
 package api
 
 import (
+	"context"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -84,8 +85,14 @@ func (a *API) dispatch(w http.ResponseWriter, r *http.Request, rt Route) error {
 		return err
 	}
 	reqinfo.SetUser(r, res.User.Name)
-	if res.Method == auth.MethodSession && !sameOrigin(r, a.cfg.ResolveBaseURL(r)) {
-		return Errorf(http.StatusForbidden, "Cross site request refused")
+	if res.Method == auth.MethodSession {
+		isWeb := res.Session != nil && res.Session.Kind == auth.KindWeb
+		if !sameOrigin(r, a.cfg.ResolveBaseURL(r), isWeb) {
+			return Errorf(http.StatusForbidden, "Cross site request refused")
+		}
+		if isWeb && (r.Method == http.MethodGet || r.Method == http.MethodHead) {
+			r = withReadOnlyDevice(r)
+		}
 	}
 
 	switch rt.Section {
@@ -110,16 +117,28 @@ func (a *API) dispatch(w http.ResponseWriter, r *http.Request, rt Route) error {
 	return Errorf(http.StatusNotImplemented, "Not implemented yet")
 }
 
-// sameOrigin guards writes authenticated by the browser session cookie.
+type readOnlyDeviceKey struct{}
+
+func withReadOnlyDevice(r *http.Request) *http.Request {
+	return r.WithContext(context.WithValue(r.Context(), readOnlyDeviceKey{}, true))
+}
+
+func isReadOnlyDevice(r *http.Request) bool {
+	v, _ := r.Context().Value(readOnlyDeviceKey{}).(bool)
+	return v
+}
+
+// sameOrigin guards writes authenticated by a session cookie.
 // SameSite=Lax stops cross site requests but not sibling subdomains, so a
-// browser supplied Origin must match the server. Native clients send none.
-func sameOrigin(r *http.Request, base string) bool {
+// browser supplied Origin must match the server. Web UI sessions require an
+// explicit Origin on writes; native API sessions may omit it.
+func sameOrigin(r *http.Request, base string, requireOrigin bool) bool {
 	if r.Method == http.MethodGet || r.Method == http.MethodHead {
 		return true
 	}
 	origin := r.Header.Get("Origin")
 	if origin == "" {
-		return true
+		return !requireOrigin
 	}
 	o, err := url.Parse(origin)
 	b, berr := url.Parse(base)

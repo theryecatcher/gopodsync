@@ -23,6 +23,9 @@ func (a *API) handleAuth(w http.ResponseWriter, r *http.Request, rt Route) error
 
 // login trades Basic credentials for a session cookie.
 func (a *API) login(w http.ResponseWriter, r *http.Request, rt Route) error {
+	if !sameOrigin(r, a.cfg.ResolveBaseURL(r), false) {
+		return Errorf(http.StatusForbidden, "Cross site request refused")
+	}
 	if _, _, ok := r.BasicAuth(); !ok && !isToken(rt.Username) {
 		return Errorf(http.StatusUnauthorized, "No username or password provided")
 	}
@@ -42,8 +45,19 @@ func (a *API) login(w http.ResponseWriter, r *http.Request, rt Route) error {
 }
 
 func (a *API) logout(w http.ResponseWriter, r *http.Request) error {
+	requireOrigin := false
+	var sessionID string
 	if c, err := r.Cookie(auth.CookieName); err == nil && c.Value != "" {
-		if err := a.auth.Sessions.Destroy(r.Context(), c.Value); err != nil {
+		sessionID = c.Value
+		if sess, err := a.auth.Sessions.Get(r.Context(), sessionID); err == nil && sess.Kind == auth.KindWeb {
+			requireOrigin = true
+		}
+	}
+	if !sameOrigin(r, a.cfg.ResolveBaseURL(r), requireOrigin) {
+		return Errorf(http.StatusForbidden, "Cross site request refused")
+	}
+	if sessionID != "" {
+		if err := a.auth.Sessions.Destroy(r.Context(), sessionID); err != nil {
 			return err
 		}
 	}
