@@ -120,7 +120,9 @@ func (s *Store) Sync(ctx context.Context, url string, res *Result, f *Feed, fetc
 		}
 		_, err = tx.ExecContext(ctx, `UPDATE episode_actions SET episode = e.id
 			FROM episodes e
-			WHERE e.feed = ? AND episode_actions.episode_url = e.media_url AND episode_actions.episode IS NULL`, id)
+			WHERE e.feed = ? AND episode_actions.episode_url = e.media_url
+				AND episode_actions.episode IS NULL
+				AND episode_actions.subscription IN (SELECT id FROM subscriptions WHERE feed = ?)`, id, id)
 		return err
 	})
 }

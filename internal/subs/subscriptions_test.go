@@ -198,3 +198,37 @@ func TestDeviceKeepsItsSpelling(t *testing.T) {
 		t.Errorf("removal spelled %v", removed)
 	}
 }
+
+func TestAddActionsScopesEpisodeToSubscriptionFeed(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	d := f.s.db
+	bob := newUser(t, d, "bob")
+
+	// Alice has a private feed with an episode.
+	if _, err := d.W.Exec("INSERT INTO feeds (id, url, title) VALUES (1, 'https://private.example/feed', 'Secret Show')"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.W.Exec("INSERT INTO episodes (id, feed, media_url, title) VALUES (10, 1, 'https://cdn.example/secret.mp3', 'Private Episode Title')"); err != nil {
+		t.Fatal(err)
+	}
+
+	// Bob uploads an action referencing the same media URL under a different podcast.
+	if err := f.s.AddActions(ctx, bob, []Action{{
+		Podcast:   "https://bob.example/dummy",
+		Episode:   "https://cdn.example/secret.mp3",
+		Action:    "play",
+		Timestamp: 100,
+		Uploaded:  100,
+	}}); err != nil {
+		t.Fatal(err)
+	}
+
+	var linked sql.NullInt64
+	if err := d.R.QueryRow("SELECT episode FROM episode_actions WHERE user = ?", bob).Scan(&linked); err != nil {
+		t.Fatal(err)
+	}
+	if linked.Valid {
+		t.Fatalf("bob's action linked to another feed's episode id %d", linked.Int64)
+	}
+}

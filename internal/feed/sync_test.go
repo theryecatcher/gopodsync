@@ -400,3 +400,28 @@ func TestSyncSanitizesLastError(t *testing.T) {
 		}
 	}
 }
+
+func TestSyncDoesNotLinkOtherFeedsActions(t *testing.T) {
+	ctx := context.Background()
+	d := seed(t)
+	s := NewStore(d)
+
+	// User 2 subscribes to an unrelated feed and has an unlinked action for the same media URL.
+	if _, err := d.W.Exec("INSERT INTO subscriptions (id, user, url, changed) VALUES (3, 2, 'https://other.example/feed.xml', 100)"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.W.Exec("INSERT INTO episode_actions (user, subscription, episode_url, action, timestamp, uploaded) VALUES (2, 3, 'https://cdn.example.org/2.mp3', 'play', 0, 100)"); err != nil {
+		t.Fatal(err)
+	}
+
+	f, _ := Parse(load(t, "rss.xml"))
+	if err := s.Sync(ctx, feedURL, &Result{ETag: `"e1"`}, f, nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := count(t, d, "SELECT count(*) FROM episode_actions WHERE subscription = 1 AND episode IS NOT NULL"); got != 1 {
+		t.Errorf("own subscription action not linked: %d", got)
+	}
+	if got := count(t, d, "SELECT count(*) FROM episode_actions WHERE subscription = 3 AND episode IS NOT NULL"); got != 0 {
+		t.Errorf("unrelated subscription action linked across feeds: %d", got)
+	}
+}

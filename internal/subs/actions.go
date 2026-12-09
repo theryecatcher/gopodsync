@@ -110,11 +110,10 @@ func (s *Store) addActions(ctx context.Context, userID int64, actions []Action, 
 				(user, subscription, device, episode, episode_url, action, timestamp, uploaded, started, position, total, guid, data)
 				VALUES (?, ?, ?, (
 					SELECT e.id FROM episodes e
-					WHERE e.media_url = ?
-					ORDER BY e.feed IS (SELECT feed FROM subscriptions WHERE id = ?) DESC, e.id
+					WHERE e.feed = (SELECT feed FROM subscriptions WHERE id = ?) AND e.media_url = ?
 					LIMIT 1
 				), ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-				userID, subID, nullID(a.DeviceID), a.Episode, subID, a.Episode, a.Action, a.Timestamp, a.Uploaded,
+				userID, subID, nullID(a.DeviceID), subID, a.Episode, a.Episode, a.Action, a.Timestamp, a.Uploaded,
 				a.Started, a.Position, a.Total, guid, data)
 			if err != nil {
 				return err
