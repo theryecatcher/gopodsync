@@ -135,7 +135,9 @@ or failed more than six hours ago. Other feeds are not fetched again. Fetches se
 
 Fetches to one domain run one at a time with a second between them, counting
 per show subdomains of a hosting service as one domain. More workers help when
-users follow many different hosts.
+users follow many different hosts. Feeds larger than `FEED_MAX_BODY_MB` (50 MB
+by default) are skipped; the default leaves room for daily shows with large
+back catalogs, and you can raise it if you follow an even bigger feed.
 
 Feed URLs that resolve to loopback, private, link local or other non public
 addresses are refused, so users cannot make the server probe your network. Set
@@ -163,17 +165,22 @@ how much would go, run `gopodsync compact --dry-run`.
 |---|---|---|
 | `LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error` |
 | `LOG_FORMAT` | `text` | `text` or `json` |
-| `METRICS_LISTEN` | empty | Address of the Prometheus listener such as `127.0.0.1:9100`, off when empty |
+| `METRICS_LISTEN` | empty | Address of the Prometheus listener, off when empty |
 
-At `info` every request is logged with its method, route pattern, status,
-duration and user. The route pattern, such as `/api/2/episodes/{user}.json`,
-keeps feed URLs and tokens out of the log. Failed feed fetches log at `warn`.
+At `info`, every request is logged with its method, route pattern, status,
+duration and user, except healthy `/healthz` checks which log at `debug` so
+container probes do not fill your logs. The route pattern, such as
+`/api/2/episodes/{user}.json`, keeps feed URLs and tokens out of request logs.
+Failed feed fetches log at `warn` with the feed address shortened to its scheme
+and host so private feed tokens stay out of your logs.
 
-`METRICS_LISTEN` serves `/metrics` on a separate port, with request counts and
-durations by route, failed logins, feed fetch results and timing, the last feed
-run, and row counts and database size refreshed at most every 30 seconds. The
-listener has no authentication, so bind it to a private address and do not
-publish it in compose.
+`METRICS_LISTEN` serves `/metrics` on a separate port with request counts and
+durations for each route, failed logins, feed fetch results and timing, the
+last feed run, and row counts and database size refreshed at most every 30
+seconds. The listener has no authentication, so keep it private. When running
+the binary directly on a host, bind `127.0.0.1:9100`. Inside Docker or podman,
+bind `:9100` in the container and publish it only on loopback, such as
+`127.0.0.1:9100:9100`, or scrape it over an internal container network.
 
 ## Example
 

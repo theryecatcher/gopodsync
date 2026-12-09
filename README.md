@@ -18,8 +18,8 @@ devices. It ships as one static binary and a small Docker image backed by SQLite
   the spelling it sent
 * Background feed fetching with conditional GET, per-domain politeness, SSRF
   protection and retries after failures
-* Web UI to manage subscriptions, devices and app passwords, play episodes in the
-  browser and see listening statistics
+* Web UI to manage subscriptions (with failed feeds surfaced at the top), devices
+  and app passwords, play episodes in the browser and see listening statistics
 * OPML and JSON import and export
 * Prometheus metrics on a separate listener
 * Compaction of old play actions
@@ -99,11 +99,13 @@ for behaviour and the few deviations.
 
 ## Documentation
 
-* [docs/install.md](docs/install.md), [docs/configuration.md](docs/configuration.md)
-  and [docs/usage.md](docs/usage.md) are the user guides
-* [docs/design.md](docs/design.md) covers the architecture, schema and sync model
-* [docs/development.md](docs/development.md) covers building, testing and conventions
-* [docs/api.md](docs/api.md) covers API behaviour
+Start at the [documentation index](docs/index.md), or jump straight to a guide:
+
+* [Installation](docs/install.md), [Configuration](docs/configuration.md) and
+  [Using gopodsync](docs/usage.md) cover running and using the server
+* [API notes](docs/api.md) covers gpodder.net and NextCloud sync behaviour
+* [Design](docs/design.md) covers the architecture, schema and sync model
+* [Development](docs/development.md) covers building, testing and conventions
 
 ## License
 

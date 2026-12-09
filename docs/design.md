@@ -150,9 +150,12 @@ more than six hours ago. Clients download new episodes, so their actions drive
 refreshes and idle feeds are left alone.
 
 The fetcher refuses non public addresses after DNS resolution (including
-redirects, NAT64 and 6to4 embeddings), caps bodies at 50 MB by default (`FEED_MAX_BODY_MB`), follows up to 5
-redirects and sends `If-None-Match` and `If-Modified-Since`. Parsing uses gofeed
-and falls back to a tolerant extractor for broken XML.
+redirects, NAT64 and 6to4 embeddings), caps bodies at 50 MB by default
+(`FEED_MAX_BODY_MB`), follows up to 5 redirects and sends `If-None-Match` and
+`If-Modified-Since`. Parsing uses gofeed and falls back to a tolerant extractor
+for broken XML. The fallback rejects HTML documents and requires a feed root
+tag (`rss`, `feed`, `rdf` or `channel`), so subscribing to a web page fails
+clearly instead of creating an empty podcast.
 
 Feeds are grouped by registrable domain, so shows on per show subdomains of one
 hosting service count as one host. Every fetch, scheduled or queued, passes a gate
@@ -160,9 +163,11 @@ per domain that allows one fetch at a time with a one second pause between them,
 then takes one of `FEED_WORKERS` slots. A full run hands all feeds of a domain to
 the same worker, so workers do not queue behind each other's gates. Feeds
 subscribed or imported in the web UI, and feeds a client uploads that were never
-fetched, are queued and fetched right away by the same pool. With a schedule,
-the first run starts when the server does. The status endpoint shows counts
-only, because feed URLs can hold private tokens.
+fetched, are queued and fetched right away by the same pool. Queued URLs are
+deduplicated while pending so bursts of client uploads do not stack repeated
+fetches for the same feed. With a schedule, the first run starts when the server
+does. The status endpoint shows counts only, and failed fetch logs shorten feed
+URLs to scheme and host, because feed URLs can hold private tokens.
 
 ## Web UI
 

@@ -37,7 +37,21 @@ podman or docker:
 
 ```sh
 ./scripts/build-image.sh --podman   # or --docker
+./scripts/build-image.sh --podman --tag my/gopodsync:dev --platform linux/amd64
 ```
+
+The script stamps the current git revision into the binary, closes standard
+input during the build so podman does not pause on interactive registry
+prompts, and prunes only its own older intermediate layers
+(`org.gopodsync.dev-build=1`).
+
+## Debugging a live server
+
+Start the server with `LOG_LEVEL=debug` and `LOG_FORMAT=json` when tracking
+down issues in a live deployment. Debug logs include `/healthz` probes (which
+stay quiet at `info`) and record request `duration` in nanoseconds for each
+route. That makes it easy to tell whether a slow sync in a podcast app came
+from gopodsync or from the app refreshing podcast feeds on its own.
 
 ## Tests
 

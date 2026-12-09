@@ -57,28 +57,33 @@ After logging in you see
 Any of these works, and every app picks up the change on its next sync.
 
 * **In your app.** Subscribe as usual. The app uploads the subscription.
-* **In the web UI.** Open **Subscriptions**, paste the podcast's RSS feed URL
-  under **Subscribe to a new podcast** and choose **Subscribe**.
+* **In the web UI.** Open **Subscriptions**, paste the podcast's RSS or Atom
+  feed URL under **Subscribe to a new podcast** and choose **Subscribe**. Use
+  the feed address itself rather than a website or directory page, as HTML
+  pages are rejected.
 * **From another app or service.** Export an OPML file there, then on
   **Subscriptions** choose **OPML** under **Import**, pick the file and choose
   **Import**. Importing the same file again adds nothing new.
 
 gopodsync fetches each new podcast right away, so its title, artwork and
-episodes appear in the web UI within a few seconds. Until the fetch finishes
-the podcast is listed by its feed URL. Later, a feed is checked again after
-one of your apps reports downloading an episode of it, on the next scheduled
-run. If you only stream, new episodes may show up in the web UI late; your
-apps check the feeds themselves and are not affected. **Refresh** on a
-podcast's page fetches it right away.
+episodes appear in the web UI within a few seconds. Until the fetch finishes,
+the podcast is listed by its feed URL. If a feed fails to fetch or is not a
+valid feed, it moves to the top of **Subscriptions** with a **Fetch failed**
+badge so you can spot it right away. Later, a feed is checked again after one
+of your apps reports downloading an episode of it, on the next scheduled run.
+If you only stream, new episodes may show up in the web UI late; your apps
+check the feeds themselves and are not affected. **Refresh** on a podcast's
+page fetches it right away.
 
-Click a podcast to see its episodes and how far you got in each. **Play**
-plays an episode in the browser; the position syncs to your apps like any
-other player. **Refresh** fetches the feed again for new episodes. **List sync
-actions** shows every action your apps reported for the podcast.
+Click a podcast to see its episodes, any recent fetch error and how far you got
+in each episode. **Play** plays an episode in the browser and syncs your
+position to your apps like any other player. **Refresh** fetches the feed again
+for new episodes, **List sync actions** shows every action your apps reported
+for the podcast, and **Unsubscribe** removes the podcast from every app.
 
-To unsubscribe, choose **✕** next to the podcast on **Subscriptions**. That
-removes it from every app. Removing it in one app removes it from the apps
-that sync with it.
+You can also unsubscribe from the **Subscriptions** list by choosing **✕** next
+to a podcast. Removing a podcast in one app removes it from the other apps in
+its sync group.
 
 ## Connect an app
 
@@ -88,11 +93,16 @@ password where you can.
 
 | App | How to connect |
 |---|---|
-| AntennaPod, gpodder.net | In the synchronization settings choose gpodder.net, enter the sync URL as the server, then your username and password. Pick an existing device or create one for this phone. |
-| AntennaPod, Nextcloud | Choose Nextcloud and enter the sync URL. AntennaPod opens the browser, where you log in and choose **Allow**. No password to type. |
+| AntennaPod, gpodder.net | In the synchronization settings choose gpodder.net, enter the sync URL as the server, then your username and an app password (or your account password). Pick an existing device or create one for this phone. |
+| AntennaPod, Nextcloud | Choose Nextcloud and enter the sync URL. AntennaPod opens your browser, where you log in with your password or sign in provider and choose **Allow**. gopodsync creates an app password for it automatically. |
 | Kasts | In the sync settings choose gpodder.net or Nextcloud, enter the sync URL, your username and an app password. |
 | gPodder desktop | On the home page choose **Enable gPodder username**. In gPodder's preferences enter the sync URL as the server, the secret username shown, and any password. |
 | Other apps | Look for gpodder.net or Nextcloud gPodder Sync, sometimes called a custom server. Use an app password. |
+
+If your account uses a sign in provider and has no password, Nextcloud mode is
+the smoothest option in AntennaPod. For apps that only speak gpodder.net,
+create an [app password](#app-passwords) on the Devices page and paste that as
+the password.
 
 After the first sync, the app's subscriptions and yours are merged in most
 apps. Apps show up under **Devices** with the time they last synced.
@@ -115,7 +125,8 @@ they share it with that phone, and deleting it moves them to the next oldest.
 
 New devices join your sync group, so they start with all your subscriptions
 and every change reaches the other devices in the group. That suits most
-people. The **Sync** column on **Devices** shows each device's group.
+people. The **Subscription sync** column on **Devices** shows each device's
+group.
 
 * **Stop sync** takes a device out of its group. Its subscriptions are then
   its own, for example to keep work podcasts off the family tablet. Changes in
@@ -162,8 +173,13 @@ month, the podcasts you play most, and which device reported what.
   whoever runs the server can set a new one. An app password works only for
   the account that created it. After 10 failed attempts in a minute the
   server refuses that username from your address for a while.
-* **A podcast shows only its URL.** The feed could not be fetched yet or is
-  not a valid feed. Open the podcast to see whether episodes appeared; the
-  server tries again later.
+* **A podcast shows a Fetch failed badge or only its URL.** Failed feeds appear
+  at the top of **Subscriptions**. Open the podcast to read the fetch error at
+  the top of the page. Make sure you subscribed to the RSS or Atom feed address
+  rather than a podcast website or directory link, then choose **Refresh** to
+  try again or **Unsubscribe** to remove it.
+* **Syncing in your app feels slow.** If your app pauses for 30 to 60 seconds
+  during a sync, it is usually refreshing your podcast feeds directly from each
+  show's host. Sync requests to gopodsync itself finish in milliseconds.
 * **A device does not get new subscriptions.** On **Devices**, check whether it
   is in the same group as the others, and choose **Sync with all** if not.

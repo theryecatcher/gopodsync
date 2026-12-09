@@ -88,6 +88,8 @@ echo 'a long password' | docker compose exec -T gopodsync /gopodsync create-user
 
 With sign in through an OpenID Connect provider, accounts are created on first
 sign in; see [configuration](configuration.md#sign-in-with-an-openid-connect-provider).
+Keep `OIDC_CLIENT_SECRET` in an `env_file` with restricted permissions or your
+container secret store rather than placing it inline in `docker-compose.yml`.
 
 ## Behind a reverse proxy
 
@@ -127,11 +129,14 @@ To serve gopodsync under a path, such as `https://example.org/podcasts/`, set
 
 * `docker compose ps` shows the container as healthy. The image probes
   `/healthz` every 30 seconds with `gopodsync healthcheck`. Podman ignores the
-  health check of images it builds itself in its default OCI format.
+  OCI health check on images it builds locally, so pass
+  `--health-cmd "/gopodsync healthcheck"` to `podman run` or set
+  `HealthCmd=/gopodsync healthcheck` in a Quadlet `.container` unit if you want
+  podman to track health.
 * http://localhost:8080/healthz answers `{"status": "ok"}`, or 503 when the
   database is unavailable.
-* `docker compose logs -f gopodsync` shows every request and each feed fetch
-  that fails.
+* `docker compose logs -f gopodsync` shows requests and any failed feed
+  fetches. Routine healthy `/healthz` probes only show up when `LOG_LEVEL=debug`.
 
 ## Upgrade
 
