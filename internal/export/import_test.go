@@ -35,6 +35,12 @@ func TestImportOPML(t *testing.T) {
 	if err != nil || res.Subscriptions != 1 || res.Skipped != 2 {
 		t.Fatalf("nested %+v %v", res, err)
 	}
+
+	deep := "<opml version=\"2.0\"><body>" + strings.Repeat("<outline text=\"x\">", maxOPMLDepth+2) +
+		strings.Repeat("</outline>", maxOPMLDepth+2) + "</body></opml>"
+	if _, err := ImportOPML(context.Background(), store, 2, strings.NewReader(deep), func(int64) {}); !errors.Is(err, ErrFormat) {
+		t.Fatalf("deep nesting accepted: %v", err)
+	}
 }
 
 // Import stamps new state with the import time so devices sync it.

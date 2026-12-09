@@ -213,6 +213,7 @@ func (u *Updater) RunAll(ctx context.Context) (int, error) {
 		u.rerun = false
 		u.status.Running = false
 		u.status.LastRun = time.Now()
+		u.evictGatesLocked(u.status.LastRun)
 		u.mu.Unlock()
 		if u.observer != nil {
 			u.observer.FeedRunFinished(time.Now())
@@ -318,6 +319,9 @@ func (u *Updater) fetchOne(ctx context.Context, url string, inRun bool) {
 // gate comes first so a fetch waiting on a busy domain holds no slot.
 func (u *Updater) enter(ctx context.Context, domain string) (release func(), ok bool) {
 	u.mu.Lock()
+	if len(u.gates) > 1000 {
+		u.evictGatesLocked(time.Now())
+	}
 	g := u.gates[domain]
 	if g == nil {
 		g = &gate{lock: make(chan struct{}, 1)}
@@ -351,6 +355,21 @@ func (u *Updater) enter(ctx context.Context, domain string) (release func(), ok 
 		g.next = time.Now().Add(u.hostDelay)
 		<-g.lock
 	}, true
+}
+
+// evictGatesLocked drops idle domain gates whose politeness delay has elapsed.
+// Caller must hold u.mu.
+func (u *Updater) evictGatesLocked(now time.Time) {
+	for d, g := range u.gates {
+		select {
+		case g.lock <- struct{}{}:
+			if !g.next.After(now) {
+				delete(u.gates, d)
+			}
+			<-g.lock
+		default:
+		}
+	}
 }
 
 // domain returns the registrable domain of a feed URL, so shows hosted on

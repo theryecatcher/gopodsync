@@ -30,7 +30,8 @@ func (s *Server) SetFeedQueue(q FeedQueue) {
 }
 
 func (s *Server) subscriptionsPage(w http.ResponseWriter, r *http.Request) {
-	list, err := s.subs.ListActivity(r.Context(), currentUser(r).ID)
+	u := currentUser(r)
+	list, err := s.subs.ListActivity(r.Context(), u.ID)
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -38,7 +39,7 @@ func (s *Server) subscriptionsPage(w http.ResponseWriter, r *http.Request) {
 	s.render(w, r, http.StatusOK, "subscriptions", struct {
 		Subscriptions []subs.Activity
 		CanUpdate     bool
-	}{list, !s.cfg.DisableUserMetadataUpdate})
+	}{list, !s.cfg.DisableUserMetadataUpdate && s.isAdmin(r.Context(), u.ID)})
 }
 
 func (s *Server) updateSubscriptions(w http.ResponseWriter, r *http.Request) {

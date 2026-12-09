@@ -41,6 +41,10 @@ type Episode struct {
 // ErrNotFeed is returned when the body is neither a feed nor salvageable.
 var ErrNotFeed = errors.New("not a podcast feed")
 
+// maxEpisodes caps how many items one feed can store so hostile or runaway
+// feeds cannot lock SQLite or exhaust web UI memory.
+const maxEpisodes = 10000
+
 // Parse parses body with gofeed, falling back to a tolerant extractor for
 // the many feeds that are not well formed XML.
 func Parse(body []byte) (*Feed, error) {
@@ -88,6 +92,9 @@ func fromGofeed(gf *gofeed.Feed) *Feed {
 	}
 
 	for _, it := range gf.Items {
+		if len(f.Episodes) >= maxEpisodes {
+			break
+		}
 		media := ""
 		for _, enc := range it.Enclosures {
 			if u := httpURL(enc.URL); u != "" {
@@ -247,6 +254,9 @@ func parseLoose(body []byte) (*Feed, error) {
 	}
 
 	for _, m := range items {
+		if len(f.Episodes) >= maxEpisodes {
+			break
+		}
 		it := m[1]
 		media := httpURL(attr(it, "enclosure", "url"))
 		if media == "" {

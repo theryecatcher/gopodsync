@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strings"
 	"time"
 
 	"golang.org/x/net/html/charset"
@@ -26,44 +27,97 @@ type Result struct {
 // ErrFormat is returned for documents that cannot be read.
 var ErrFormat = errors.New("unreadable import file")
 
+const (
+	maxOPMLDepth = 32
+	maxOPMLFeeds = 5000
+)
+
 // ImportOPML subscribes the user, on all devices, to every feed in an OPML
-// document, at any nesting depth. enqueue is called for each new subscription.
+// document up to maxOPMLDepth nesting levels. enqueue is called for each new
+// subscription.
 func ImportOPML(ctx context.Context, store *subs.Store, userID int64, r io.Reader, enqueue func(int64)) (Result, error) {
-	var doc opml
 	dec := xml.NewDecoder(r)
 	dec.CharsetReader = charset.NewReaderLabel // many OPML files are ISO-8859-1
-	if err := dec.Decode(&doc); err != nil {
-		return Result{}, fmt.Errorf("%w: %w", ErrFormat, err)
-	}
-	var res Result
+
+	var (
+		res       Result
+		depth     int
+		sawOPML   bool
+		inBody    bool
+		bodyDepth int
+		feeds     int
+	)
 	now := time.Now().Unix()
-	var walk func([]Outline) error
-	walk = func(list []Outline) error {
-		for _, o := range list {
-			if o.XMLURL != "" {
-				url, err := feedurl.Normalize(o.XMLURL)
-				if err != nil {
-					res.Skipped++
-					continue
-				}
-				id, err := store.AddForUser(ctx, userID, url, now)
-				if errors.Is(err, subs.ErrAlreadySubscribed) {
-					res.Skipped++
-					continue
-				}
-				if err != nil {
-					return err
-				}
-				res.Subscriptions++
-				enqueue(id)
-			}
-			if err := walk(o.Outlines); err != nil {
-				return err
-			}
+
+	for {
+		tok, err := dec.Token()
+		if errors.Is(err, io.EOF) {
+			break
 		}
-		return nil
+		if err != nil {
+			return res, fmt.Errorf("%w: %w", ErrFormat, err)
+		}
+		switch t := tok.(type) {
+		case xml.StartElement:
+			depth++
+			if depth > maxOPMLDepth {
+				return res, fmt.Errorf("%w: OPML nesting too deep", ErrFormat)
+			}
+			if depth == 1 {
+				if !strings.EqualFold(t.Name.Local, "opml") {
+					return res, fmt.Errorf("%w: not an OPML document", ErrFormat)
+				}
+				sawOPML = true
+				continue
+			}
+			if depth == 2 && strings.EqualFold(t.Name.Local, "body") {
+				inBody = true
+				bodyDepth = depth
+				continue
+			}
+			if !inBody || !strings.EqualFold(t.Name.Local, "outline") {
+				continue
+			}
+			xmlURL := ""
+			for _, a := range t.Attr {
+				if strings.EqualFold(a.Name.Local, "xmlUrl") {
+					xmlURL = a.Value
+					break
+				}
+			}
+			if xmlURL == "" {
+				continue
+			}
+			feeds++
+			if feeds > maxOPMLFeeds {
+				return res, fmt.Errorf("%w: too many feeds in OPML", ErrFormat)
+			}
+			url, err := feedurl.Normalize(xmlURL)
+			if err != nil {
+				res.Skipped++
+				continue
+			}
+			id, err := store.AddForUser(ctx, userID, url, now)
+			if errors.Is(err, subs.ErrAlreadySubscribed) {
+				res.Skipped++
+				continue
+			}
+			if err != nil {
+				return res, err
+			}
+			res.Subscriptions++
+			enqueue(id)
+		case xml.EndElement:
+			if inBody && depth == bodyDepth {
+				inBody = false
+			}
+			depth--
+		}
 	}
-	return res, walk(doc.Body)
+	if !sawOPML {
+		return res, fmt.Errorf("%w: not an OPML document", ErrFormat)
+	}
+	return res, nil
 }
 
 // actionBatch is how many imported actions are stored per transaction.

@@ -37,4 +37,26 @@ func TestUpdatePage(t *testing.T) {
 	if code, _ := b.post("/update/run", url.Values{}); code != 403 || len(runner.runs) != 0 {
 		t.Errorf("disabled run: %d", code)
 	}
+
+	// Non-admin user cannot trigger or inspect global feed updates.
+	s.cfg.DisableUserMetadataUpdate = false
+	if _, err := s.auth.Users.Create(t.Context(), "bob", "longenough"); err != nil {
+		t.Fatal(err)
+	}
+	bob := newBrowser(t, s)
+	bob.get("/login")
+	bob.post("/login", url.Values{"login": {"bob"}, "password": {"longenough"}})
+	if code, _ := bob.get("/update"); code != 403 {
+		t.Errorf("non-admin /update: %d, want 403", code)
+	}
+	if code, _ := bob.get("/update/status"); code != 403 {
+		t.Errorf("non-admin /update/status: %d, want 403", code)
+	}
+	bob.get("/subscriptions")
+	if strings.Contains(bob.last, "Update all feeds") {
+		t.Errorf("non-admin saw Update all feeds button")
+	}
+	if code, _ := bob.post("/update/run", url.Values{}); code != 403 || len(runner.runs) != 0 {
+		t.Errorf("non-admin /update/run: %d", code)
+	}
 }

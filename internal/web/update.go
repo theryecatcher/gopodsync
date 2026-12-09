@@ -17,7 +17,7 @@ type FeedRunner interface {
 func (s *Server) SetFeedRunner(fr FeedRunner) { s.runner = fr }
 
 func (s *Server) updatesEnabled(w http.ResponseWriter, r *http.Request) bool {
-	if s.cfg.DisableUserMetadataUpdate || s.runner == nil {
+	if s.cfg.DisableUserMetadataUpdate || s.runner == nil || !s.isAdmin(r.Context(), currentUser(r).ID) {
 		s.renderError(w, r, http.StatusForbidden, "Feed updates are disabled on this server.")
 		return false
 	}

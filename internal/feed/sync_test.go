@@ -177,6 +177,12 @@ func TestUpdaterRunAll(t *testing.T) {
 	if st.Running || st.Total != 5 || st.Done != 5 || st.Errors != 1 {
 		t.Errorf("status %+v", st)
 	}
+	u.mu.Lock()
+	leftGates := len(u.gates)
+	u.mu.Unlock()
+	if leftGates != 0 {
+		t.Errorf("idle gates not evicted after RunAll: %d left", leftGates)
+	}
 	if errs, _ := u.RunAll(ctx); errs != 0 || src.calls.Load() != 5 {
 		t.Errorf("second run refetched fresh feeds: calls %d", src.calls.Load())
 	}

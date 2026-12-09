@@ -1,11 +1,18 @@
 package web
 
 import (
+	"context"
 	"net/http"
 	"time"
 
 	"github.com/theryecatcher/gopodsync/internal/stats"
 )
+
+// isAdmin reports whether userID is the first account (admin by convention).
+func (s *Server) isAdmin(ctx context.Context, userID int64) bool {
+	var first int64
+	return s.db.R.QueryRowContext(ctx, "SELECT min(id) FROM users").Scan(&first) == nil && first == userID
+}
 
 func (s *Server) statsPage(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
@@ -15,10 +22,8 @@ func (s *Server) statsPage(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	// The first account is the admin by convention and sees the server box.
 	var in *stats.Instance
-	var first int64
-	if err := s.db.R.QueryRowContext(ctx, "SELECT min(id) FROM users").Scan(&first); err == nil && first == u.ID {
+	if s.isAdmin(ctx, u.ID) {
 		if in, err = stats.ForInstance(ctx, s.db); err != nil {
 			s.fail(w, r, err)
 			return
