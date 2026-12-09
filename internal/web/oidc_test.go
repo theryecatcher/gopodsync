@@ -114,7 +114,7 @@ func newOIDCServer(t *testing.T, disablePasswords bool) (*Server, *fakeIDP) {
 	return newTestServer(t, &config.Config{
 		Title: "gopodsync", SecretKey: []byte("test secret"), DeviceSyncDefault: true, EnableSubscriptions: true,
 		OIDCIssuer: idp.srv.URL, OIDCClientID: "gopodsync", OIDCClientSecret: "secret", OIDCName: "Example",
-		DisablePasswordLogin: disablePasswords,
+		OIDCAllowSignup: true, DisablePasswordLogin: disablePasswords,
 	}), idp
 }
 
@@ -240,12 +240,15 @@ func TestOIDCLoginFlowAndLinking(t *testing.T) {
 
 	b := loggedIn(t, s)
 	b.get("/devices")
-	link := regexp.MustCompile(`href="(/oidc/link\?csrf=[0-9a-f]+)"`).FindStringSubmatch(b.last)
+	link := regexp.MustCompile(`href="(/oidc/link\?token=[0-9]+\.[0-9a-f]+)"`).FindStringSubmatch(b.last)
 	if link == nil {
 		t.Fatalf("no link button: %s", b.last)
 	}
-	if code, _ := b.get("/oidc/link?csrf=forged"); code != http.StatusForbidden {
-		t.Errorf("link without CSRF token: %d", code)
+	if m := regexp.MustCompile(`name="csrf" value="([0-9a-f]+)"`).FindStringSubmatch(b.last); m != nil && strings.Contains(link[1], m[1]) {
+		t.Errorf("link URL exposed session CSRF token: %s", link[1])
+	}
+	if code, _ := b.get("/oidc/link?token=forged"); code != http.StatusForbidden {
+		t.Errorf("link without valid token: %d", code)
 	}
 	if _, page := b.callback(idp.authorize(b.start(link[1]), "s2", "alice")); !strings.Contains(page, "already linked") {
 		t.Errorf("carol's identity linked to alice: %s", page)
@@ -275,5 +278,24 @@ func TestDisablePasswordLogin(t *testing.T) {
 	}
 	if code, _ := b.get("/register"); code != http.StatusForbidden {
 		t.Errorf("register: %d", code)
+	}
+}
+
+func TestOIDCAllowSignupFalseBlocksUnknownUsers(t *testing.T) {
+	s, idp := newOIDCServer(t, false)
+	s.cfg.OIDCAllowSignup = false
+
+	b := newBrowser(t, s)
+	if code, _ := b.callback(idp.authorize(b.start("/oidc/login"), "stranger-sub", "stranger")); code != http.StatusForbidden {
+		t.Fatalf("unlinked user allowed when OIDC_ALLOW_SIGNUP=false: %d", code)
+	}
+	if n, _ := s.auth.Users.Count(t.Context()); n != 0 {
+		t.Fatalf("expected 0 users created, got %d", n)
+	}
+
+	// Empty subject must also be rejected.
+	s.cfg.OIDCAllowSignup = true
+	if code, _ := b.callback(idp.authorize(b.start("/oidc/login"), "", "empty")); code != http.StatusForbidden {
+		t.Fatalf("empty subject accepted: %d", code)
 	}
 }

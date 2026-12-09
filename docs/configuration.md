@@ -82,6 +82,7 @@ added to a group on the Devices page. See
 | `OIDC_CLIENT_ID` | empty | Client id registered at the provider |
 | `OIDC_CLIENT_SECRET` | empty | Client secret, empty for a public client |
 | `OIDC_NAME` | `single sign-on` | Provider name on the login button, such as `Authelia` |
+| `OIDC_ALLOW_SIGNUP` | `true` | Create an account on first sign in for unknown provider users |
 | `DISABLE_PASSWORD_LOGIN` | `false` | Hide the password form and registration in the web UI; needs `OIDC_ISSUER` |
 
 Any OpenID Connect provider works, such as Authelia, Authentik, Keycloak,
@@ -100,11 +101,14 @@ trailing slash. `OIDC_ISSUER` and `OIDC_CLIENT_ID` must be set together. The
 provider is contacted on the first sign in, so gopodsync starts even while it
 is down.
 
-The login page then shows **Sign in with** and `OIDC_NAME`. The provider
-decides who gets in. Anyone it lets through gets an account on first sign in,
-named after their `preferred_username` or the part of their email before the
-`@`. When that name is taken a number is added, such as `alice-2`, so a
-provider account never takes over an existing one.
+The login page then shows **Sign in with** and `OIDC_NAME`. By default the
+provider decides who gets in: anyone it lets through gets an account on first
+sign in, named after their `preferred_username` or the part of their email
+before the `@`. When that name is taken a number is added, such as `alice-2`,
+so a provider account never takes over an existing one. If your provider allows
+more users than should have accounts here (for example an external Google app),
+set `OIDC_ALLOW_SIGNUP=false` so only accounts already linked on the Devices
+page can sign in.
 
 Existing users link their provider account on the Devices page. Do this
 before setting `DISABLE_PASSWORD_LOGIN=true`; afterwards their next sign in

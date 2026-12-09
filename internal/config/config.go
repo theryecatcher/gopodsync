@@ -42,6 +42,7 @@ type Config struct {
 	OIDCClientID              string
 	OIDCClientSecret          string
 	OIDCName                  string
+	OIDCAllowSignup           bool
 	DisablePasswordLogin      bool
 	SecretKey                 []byte
 }
@@ -86,6 +87,7 @@ func Parse(lookup LookupFunc) (*Config, error) {
 		OIDCClientID:              p.str("OIDC_CLIENT_ID", ""),
 		OIDCClientSecret:          p.str("OIDC_CLIENT_SECRET", ""),
 		OIDCName:                  p.str("OIDC_NAME", "single sign-on"),
+		OIDCAllowSignup:           p.bool("OIDC_ALLOW_SIGNUP", true),
 		DisablePasswordLogin:      p.bool("DISABLE_PASSWORD_LOGIN", false),
 	}
 	c.DBFile = p.str("DB_FILE", filepath.Join(c.DataRoot, "data.sqlite"))

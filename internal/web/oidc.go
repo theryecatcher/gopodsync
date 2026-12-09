@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -44,6 +45,32 @@ func (s *Server) oidcMAC(payload string) string {
 	return hex.EncodeToString(m.Sum(nil))
 }
 
+func (s *Server) oidcLinkMAC(sess *auth.Session, exp string) string {
+	m := hmac.New(sha256.New, s.cfg.SecretKey)
+	m.Write([]byte("oidc-link|" + auth.HashID(sess.ID) + "|" + exp))
+	return hex.EncodeToString(m.Sum(nil))
+}
+
+func (s *Server) newOIDCLinkToken(sess *auth.Session) string {
+	exp := strconv.FormatInt(time.Now().Add(oidcTTL).Unix(), 10)
+	return exp + "." + s.oidcLinkMAC(sess, exp)
+}
+
+func (s *Server) checkOIDCLinkToken(sess *auth.Session, tok string) bool {
+	if sess == nil {
+		return false
+	}
+	expStr, mac, ok := strings.Cut(tok, ".")
+	if !ok {
+		return false
+	}
+	exp, err := strconv.ParseInt(expStr, 10, 64)
+	if err != nil || time.Now().Unix() > exp {
+		return false
+	}
+	return hmac.Equal([]byte(mac), []byte(s.oidcLinkMAC(sess, expStr)))
+}
+
 func (s *Server) oidcRedirectURL(r *http.Request) string {
 	return s.cfg.ResolveBaseURL(r) + "oidc/callback"
 }
@@ -62,15 +89,14 @@ func (s *Server) oidcLogin(w http.ResponseWriter, r *http.Request) {
 }
 
 // oidcLink is a GET because the page CSP only lets forms post to this server
-// and browsers apply that to the redirect as well. The CSRF token comes in
-// the query instead.
+// and browsers apply that to the redirect as well. A dedicated short-lived
+// link token travels in the query instead of the session CSRF token.
 func (s *Server) oidcLink(w http.ResponseWriter, r *http.Request) {
 	if s.oidc == nil {
 		http.NotFound(w, r)
 		return
 	}
-	want := currentSession(r).Data["csrf"]
-	if want == "" || subtle.ConstantTimeCompare([]byte(r.URL.Query().Get("csrf")), []byte(want)) != 1 {
+	if !s.checkOIDCLinkToken(currentSession(r), r.URL.Query().Get("token")) {
 		s.renderError(w, r, http.StatusForbidden, "The link expired, please go back, reload and try again.")
 		return
 	}
@@ -166,6 +192,10 @@ func (s *Server) oidcCallback(w http.ResponseWriter, r *http.Request) {
 
 	u, err := s.identities.User(ctx, id.Issuer, id.Subject)
 	if errors.Is(err, auth.ErrNoUser) {
+		if !s.cfg.OIDCAllowSignup {
+			s.renderError(w, r, http.StatusForbidden, "New accounts are not enabled. Ask an administrator or link an existing account first.")
+			return
+		}
 		u, err = s.identities.SignUp(ctx, id.Issuer, id.Subject, id.Username, id.Email)
 		// A second callback for the same new account may have won the race.
 		if errors.Is(err, auth.ErrIdentityTaken) {

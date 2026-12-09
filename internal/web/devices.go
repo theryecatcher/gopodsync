@@ -18,6 +18,7 @@ type devicesData struct {
 	OIDC        string
 	Linked      bool
 	CanUnlink   bool
+	LinkToken   string
 }
 
 func (s *Server) devicesPage(w http.ResponseWriter, r *http.Request) {
@@ -43,6 +44,9 @@ func (s *Server) renderDevices(w http.ResponseWriter, r *http.Request, newPasswo
 		if d.Linked, err = s.identities.Linked(ctx, u.ID); err != nil {
 			s.fail(w, r, err)
 			return
+		}
+		if !d.Linked {
+			d.LinkToken = s.newOIDCLinkToken(currentSession(r))
 		}
 	}
 	s.render(w, r, http.StatusOK, "devices", d)

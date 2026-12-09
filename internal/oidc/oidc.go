@@ -99,6 +99,9 @@ func (p *Provider) Exchange(ctx context.Context, redirect, code, nonce, verifier
 	if idt.Nonce != nonce {
 		return nil, errors.New("oidc: nonce mismatch")
 	}
+	if idt.Subject == "" {
+		return nil, errors.New("oidc: empty subject")
+	}
 	var claims struct {
 		PreferredUsername string `json:"preferred_username"`
 		Email             string `json:"email"`

@@ -123,7 +123,7 @@
 	{{end}}
 	{{else}}
 	<p class="help">Link your account at {{.}} to log in with it instead of your password.</p>
-	<p><a href="{{$.Base}}oidc/link?csrf={{$.CSRF}}" class="btn sm btn-secondary">Link</a></p>
+	<p><a href="{{$.Base}}oidc/link?token={{$.Data.LinkToken}}" class="btn sm btn-secondary">Link</a></p>
 	{{end}}
 </section>
 {{end}}
