@@ -2,6 +2,7 @@
 package config
 
 import (
+	"bufio"
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
@@ -41,6 +42,7 @@ type Config struct {
 	OIDCIssuer                string
 	OIDCClientID              string
 	OIDCClientSecret          string
+	OIDCClientSecretFile      string
 	OIDCName                  string
 	OIDCAllowSignup           bool
 	DisablePasswordLogin      bool
@@ -50,16 +52,91 @@ type Config struct {
 // LookupFunc matches os.LookupEnv.
 type LookupFunc func(string) (string, bool)
 
-// Load parses the process environment and loads or generates the secret key.
+// Load parses the process environment (and CONFIG_FILE if set) and loads secrets.
 func Load() (*Config, error) {
-	c, err := Parse(os.LookupEnv)
+	return LoadFrom("")
+}
+
+// LoadFrom parses configuration using configPath (falling back to CONFIG_FILE)
+// layered beneath process environment variables, and loads or generates secrets.
+func LoadFrom(configPath string) (*Config, error) {
+	lookup, err := LookupWithFile(configPath, os.LookupEnv)
 	if err != nil {
 		return nil, err
 	}
-	if err := c.loadSecret(os.LookupEnv); err != nil {
+	c, err := Parse(lookup)
+	if err != nil {
+		return nil, err
+	}
+	if err := c.loadSecrets(lookup); err != nil {
 		return nil, err
 	}
 	return c, nil
+}
+
+// LookupWithFile layers a plain KEY=VALUE config file beneath base so real
+// environment variables always override file entries. When path is empty,
+// CONFIG_FILE from base is checked.
+func LookupWithFile(path string, base LookupFunc) (LookupFunc, error) {
+	if path == "" {
+		if v, ok := base("CONFIG_FILE"); ok && strings.TrimSpace(v) != "" {
+			path = strings.TrimSpace(v)
+		}
+	}
+	if path == "" {
+		return base, nil
+	}
+	vals, err := ParseFile(path)
+	if err != nil {
+		return nil, err
+	}
+	return func(key string) (string, bool) {
+		if v, ok := base(key); ok && v != "" {
+			return v, true
+		}
+		v, ok := vals[key]
+		return v, ok
+	}, nil
+}
+
+// ParseFile reads a simple KEY=VALUE configuration file, ignoring blank lines
+// and lines starting with '#'. Optional leading "export " and matching single
+// or double quotes around values are stripped.
+func ParseFile(path string) (map[string]string, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, fmt.Errorf("open config file: %w", err)
+	}
+	defer f.Close()
+
+	out := map[string]string{}
+	sc := bufio.NewScanner(f)
+	lineNo := 0
+	for sc.Scan() {
+		lineNo++
+		line := strings.TrimSpace(sc.Text())
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		line = strings.TrimPrefix(line, "export ")
+		k, v, ok := strings.Cut(line, "=")
+		if !ok {
+			return nil, fmt.Errorf("%s:%d: expected KEY=VALUE", path, lineNo)
+		}
+		k = strings.TrimSpace(k)
+		v = strings.TrimSpace(v)
+		if k == "" {
+			return nil, fmt.Errorf("%s:%d: empty key", path, lineNo)
+		}
+		if len(v) >= 2 && ((v[0] == '"' && v[len(v)-1] == '"') || (v[0] == '\'' && v[len(v)-1] == '\'')) {
+			v = v[1 : len(v)-1]
+		}
+		out[k] = v
+	}
+	if err := sc.Err(); err != nil {
+		return nil, fmt.Errorf("read config file: %w", err)
+	}
+	return out, nil
 }
 
 // Parse reads configuration without touching the filesystem.
@@ -86,6 +163,7 @@ func Parse(lookup LookupFunc) (*Config, error) {
 		OIDCIssuer:                p.str("OIDC_ISSUER", ""),
 		OIDCClientID:              p.str("OIDC_CLIENT_ID", ""),
 		OIDCClientSecret:          p.str("OIDC_CLIENT_SECRET", ""),
+		OIDCClientSecretFile:      p.str("OIDC_CLIENT_SECRET_FILE", ""),
 		OIDCName:                  p.str("OIDC_NAME", "single sign-on"),
 		OIDCAllowSignup:           p.bool("OIDC_ALLOW_SIGNUP", true),
 		DisablePasswordLogin:      p.bool("DISABLE_PASSWORD_LOGIN", false),
@@ -147,12 +225,38 @@ func (c *Config) SecretFile() string {
 
 const minSecretLen = 32
 
+func (c *Config) loadSecrets(lookup LookupFunc) error {
+	if err := c.loadSecret(lookup); err != nil {
+		return err
+	}
+	if c.OIDCClientSecret == "" && c.OIDCClientSecretFile != "" {
+		b, err := os.ReadFile(c.OIDCClientSecretFile)
+		if err != nil {
+			return fmt.Errorf("read OIDC_CLIENT_SECRET_FILE: %w", err)
+		}
+		c.OIDCClientSecret = strings.TrimSpace(string(b))
+	}
+	return nil
+}
+
 func (c *Config) loadSecret(lookup LookupFunc) error {
 	if v, ok := lookup("SECRET_KEY"); ok && v != "" {
 		if len(v) < minSecretLen {
 			return fmt.Errorf("SECRET_KEY: must be at least %d characters", minSecretLen)
 		}
 		c.SecretKey = []byte(v)
+		return nil
+	}
+	if p, ok := lookup("SECRET_KEY_FILE"); ok && strings.TrimSpace(p) != "" {
+		b, err := os.ReadFile(strings.TrimSpace(p))
+		if err != nil {
+			return fmt.Errorf("read SECRET_KEY_FILE: %w", err)
+		}
+		s := strings.TrimSpace(string(b))
+		if len(s) < minSecretLen {
+			return fmt.Errorf("SECRET_KEY_FILE: must be at least %d characters", minSecretLen)
+		}
+		c.SecretKey = []byte(s)
 		return nil
 	}
 	path := c.SecretFile()

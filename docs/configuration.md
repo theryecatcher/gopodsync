@@ -1,9 +1,10 @@
 # Configuration
 
-gopodsync reads its settings from environment variables when it starts; there
-is no configuration file. In compose put them under `environment:` or in an
-`env_file`. An unset or empty variable takes its default. The server refuses to
-start when a value is invalid and names the variable in the error.
+gopodsync reads its settings from environment variables, a plain `KEY=VALUE`
+configuration file (`--config FILE` or `CONFIG_FILE`), or both together. When
+both are used, environment variables override entries in the file. An unset or
+empty setting takes its default, and the server refuses to start when any value
+is invalid so misconfigurations show up right away.
 
 Values take these forms.
 
@@ -12,10 +13,52 @@ Values take these forms.
   off.
 * Addresses are `host:port`. `:8080` listens on every interface.
 
+## Passing settings: CLI config file, systemd, or containers
+
+Every deployment style uses the same setting names, so you can pick whichever
+fits how you run the server.
+
+* **Bare binary with `--config` (or `CONFIG_FILE`).** Put your `KEY=VALUE`
+  pairs in a file (comments starting with `#` and optional quotes are fine) and
+  pass `gopodsync --config /etc/gopodsync/gopodsync.env serve`. Handy for quick
+  local runs or non systemd hosts, and any CLI subcommand such as
+  `create-user` or `export` accepts `--config` too.
+* **Linux server with systemd and `EnvironmentFile=`.** If you already run
+  services under systemd, letting systemd load an `EnvironmentFile=` (mode
+  `0600`) is the simplest set it and forget it option. You keep secrets out of
+  the unit file and process arguments, and systemd manages restarts and logs.
+* **Docker or podman.** Pass non sensitive settings under `environment:` and
+  keep secrets in an `env_file` (mode `0600`) or mount them as files pointed to
+  by `SECRET_KEY_FILE` and `OIDC_CLIENT_SECRET_FILE`.
+
+A minimal systemd service using `EnvironmentFile=`:
+
+```ini
+[Unit]
+Description=gopodsync podcast sync server
+After=network-online.target
+
+[Service]
+User=gopodsync
+Group=gopodsync
+StateDirectory=gopodsync
+Environment=DATA_ROOT=/var/lib/gopodsync
+EnvironmentFile=/etc/gopodsync/gopodsync.env
+ExecStart=/usr/local/bin/gopodsync serve
+Restart=on-failure
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target
+```
+
 ## Server
 
 | Variable | Default | Meaning |
 |---|---|---|
+| `CONFIG_FILE` | empty | Optional path to a `KEY=VALUE` config file (also settable with `--config FILE`) |
 | `LISTEN` | `:8080` | Address of the web UI and the sync API |
 | `BASE_URL` | derived from the request | Public address, such as `https://pod.example.org/` |
 | `TRUST_PROXY` | `false` | Trust `X-Forwarded-For`, `X-Real-IP`, `X-Forwarded-Proto` and `X-Forwarded-Host` |
@@ -50,7 +93,8 @@ absent.
 | `DATA_ROOT` | `/data` | Directory for the database and the generated secret |
 | `DB_FILE` | `$DATA_ROOT/data.sqlite` | SQLite database file |
 | `SQLITE_JOURNAL_MODE` | `WAL` | `WAL`, `DELETE`, `TRUNCATE`, `PERSIST`, `MEMORY` or `OFF` |
-| `SECRET_KEY` | generated | Key that signs the captcha and sign in state |
+| `SECRET_KEY` | generated | Key (at least 32 characters) that signs the captcha and sign in state |
+| `SECRET_KEY_FILE` | empty | Path to a file containing `SECRET_KEY` |
 
 Keep the default journal mode unless the database sits on a network file
 system that does not support WAL; use `DELETE` there.
@@ -81,6 +125,7 @@ added to a group on the Devices page. See
 | `OIDC_ISSUER` | empty | Issuer URL of the provider, exactly as the provider reports it; sign in with it is off when empty |
 | `OIDC_CLIENT_ID` | empty | Client id registered at the provider |
 | `OIDC_CLIENT_SECRET` | empty | Client secret, empty for a public client |
+| `OIDC_CLIENT_SECRET_FILE` | empty | Path to a file containing `OIDC_CLIENT_SECRET` |
 | `OIDC_NAME` | `single sign-on` | Provider name on the login button, such as `Authelia` |
 | `OIDC_ALLOW_SIGNUP` | `true` | Create an account on first sign in for unknown provider users |
 | `DISABLE_PASSWORD_LOGIN` | `false` | Hide the password form and registration in the web UI; needs `OIDC_ISSUER` |

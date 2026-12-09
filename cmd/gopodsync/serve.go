@@ -31,7 +31,7 @@ func newLogger(cfg *config.Config) *slog.Logger {
 
 // setup loads config, the logger and the database shared by most subcommands.
 func setup(ctx context.Context) (*config.Config, *slog.Logger, *db.DB, error) {
-	cfg, err := config.Load()
+	cfg, err := config.LoadFrom(configPath)
 	if err != nil {
 		return nil, nil, nil, err
 	}

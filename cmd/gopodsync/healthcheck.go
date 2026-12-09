@@ -12,7 +12,11 @@ import (
 )
 
 func runHealthcheck(ctx context.Context, _ []string) error {
-	cfg, err := config.Parse(os.LookupEnv)
+	lookup, err := config.LookupWithFile(configPath, os.LookupEnv)
+	if err != nil {
+		return err
+	}
+	cfg, err := config.Parse(lookup)
 	if err != nil {
 		return err
 	}

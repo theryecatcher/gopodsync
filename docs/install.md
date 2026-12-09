@@ -82,6 +82,12 @@ DATA_ROOT=./data ./gopodsync create-user alice
 DATA_ROOT=./data ./gopodsync serve
 ```
 
+When you have more than a couple of settings, put them in a `KEY=VALUE` file
+and pass `--config /path/to/gopodsync.env`, or run the binary under systemd
+with `EnvironmentFile=`. See
+[passing settings](configuration.md#passing-settings-cli-config-file-systemd-or-containers)
+for an example systemd unit.
+
 ## Create the first account
 
 While the server has no users, the web UI offers **Create account** to the

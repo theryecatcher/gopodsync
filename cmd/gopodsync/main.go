@@ -7,11 +7,14 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	_ "time/tzdata" // distroless ships no zoneinfo
 
 	"github.com/theryecatcher/gopodsync/internal/buildinfo"
 )
+
+var configPath string
 
 type command struct {
 	name  string
@@ -45,6 +48,11 @@ func main() {
 }
 
 func run(ctx context.Context, args []string, stderr io.Writer) error {
+	var err error
+	configPath, args, err = extractConfigFlag(args)
+	if err != nil {
+		return err
+	}
 	name := "serve"
 	if len(args) > 0 {
 		name, args = args[0], args[1:]
@@ -58,8 +66,37 @@ func run(ctx context.Context, args []string, stderr io.Writer) error {
 	return fmt.Errorf("unknown command %q", name)
 }
 
+// extractConfigFlag strips --config/-c from anywhere in args before "--" so
+// both "gopodsync --config f serve" and "gopodsync serve --config f" work.
+func extractConfigFlag(args []string) (string, []string, error) {
+	var path string
+	rest := make([]string, 0, len(args))
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		if a == "--" {
+			rest = append(rest, args[i:]...)
+			break
+		}
+		switch {
+		case a == "--config" || a == "-c":
+			if i+1 >= len(args) {
+				return "", nil, fmt.Errorf("%s requires a file path", a)
+			}
+			path = args[i+1]
+			i++
+		case strings.HasPrefix(a, "--config="):
+			path = strings.TrimPrefix(a, "--config=")
+		case strings.HasPrefix(a, "-c="):
+			path = strings.TrimPrefix(a, "-c=")
+		default:
+			rest = append(rest, a)
+		}
+	}
+	return path, rest, nil
+}
+
 func usage(w io.Writer) {
-	fmt.Fprintln(w, "usage: gopodsync <command> [flags]")
+	fmt.Fprintln(w, "usage: gopodsync [--config FILE] <command> [flags]")
 	fmt.Fprintln(w)
 	for _, c := range commands() {
 		fmt.Fprintf(w, "  %-15s %s\n", c.name, c.usage)

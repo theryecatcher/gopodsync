@@ -145,6 +145,64 @@ func TestSecretFromEnv(t *testing.T) {
 	}
 }
 
+func TestConfigFileAndSecretFiles(t *testing.T) {
+	dir := t.TempDir()
+	secretPath := filepath.Join(dir, "secret.txt")
+	oidcSecretPath := filepath.Join(dir, "oidc.txt")
+	secretVal := "fedcba9876543210fedcba9876543210"
+	if err := os.WriteFile(secretPath, []byte(secretVal+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(oidcSecretPath, []byte("client-secret-from-file\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	cfgPath := filepath.Join(dir, "gopodsync.env")
+	content := `# Example config
+TITLE="My Podcasts"
+export LISTEN='127.0.0.1:8081'
+DATA_ROOT=` + dir + `
+SECRET_KEY_FILE=` + secretPath + `
+OIDC_ISSUER=https://auth.example.org
+OIDC_CLIENT_ID=gopodsync
+OIDC_CLIENT_SECRET_FILE=` + oidcSecretPath + `
+`
+	if err := os.WriteFile(cfgPath, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	// Process env overrides file values while unset keys fall back to the file.
+	lookup, err := LookupWithFile("", env(map[string]string{
+		"CONFIG_FILE": cfgPath,
+		"TITLE":       "Env Wins",
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := Parse(lookup)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.loadSecrets(lookup); err != nil {
+		t.Fatal(err)
+	}
+	if c.Title != "Env Wins" || c.Listen != "127.0.0.1:8081" {
+		t.Errorf("parsed %+v", c)
+	}
+	if string(c.SecretKey) != secretVal {
+		t.Errorf("SecretKey = %q", c.SecretKey)
+	}
+	if c.OIDCClientSecret != "client-secret-from-file" {
+		t.Errorf("OIDCClientSecret = %q", c.OIDCClientSecret)
+	}
+
+	badPath := filepath.Join(dir, "bad.env")
+	os.WriteFile(badPath, []byte("NOT_A_PAIR\n"), 0o600)
+	if _, err := ParseFile(badPath); err == nil {
+		t.Error("malformed config line accepted")
+	}
+}
+
 func TestResolveBaseURL(t *testing.T) {
 	r := httptest.NewRequest("GET", "/", nil)
 	r.Host = "pod.local:8080"
