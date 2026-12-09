@@ -122,23 +122,30 @@ func TestLoginFlowNeedsConsent(t *testing.T) {
 	resp, _ := http.Post(b.srv.URL+"/index.php/login/v2", "", nil)
 	body, _ := io.ReadAll(resp.Body)
 	resp.Body.Close()
-	token := regexp.MustCompile(`"token": "([0-9a-f]+)"`).FindStringSubmatch(string(body))[1]
+	pollToken := regexp.MustCompile(`"token": "([0-9a-f]+)"`).FindStringSubmatch(string(body))[1]
+	loginToken := regexp.MustCompile(`login\?token=([0-9a-f]+)`).FindStringSubmatch(string(body))[1]
+	if pollToken == loginToken {
+		t.Fatalf("login and poll tokens must differ")
+	}
 
-	_, page := b.get("/login?token=" + token)
+	_, page := b.get("/login?token=" + loginToken)
 	if !strings.Contains(page, "Allow") {
 		t.Fatalf("no consent step: %s", page)
 	}
-	if code, _ := b.post("/login", url.Values{"token": {token}}); code != 200 {
+	if code, _ := b.post("/login", url.Values{"token": {loginToken}}); code != 200 {
 		t.Fatal(code)
 	}
-	if poll := pollStatus(t, b.srv.URL, token); poll != 404 {
+	if poll := pollStatus(t, b.srv.URL, pollToken); poll != 404 {
 		t.Fatalf("flow completed without consent: %d", poll)
 	}
-	b.get("/login?token=" + token)
-	if _, page := b.post("/login", url.Values{"token": {token}, "allow": {"1"}}); !strings.Contains(page, "now connected") {
+	b.get("/login?token=" + loginToken)
+	if _, page := b.post("/login", url.Values{"token": {loginToken}, "allow": {"1"}}); !strings.Contains(page, "now connected") {
 		t.Fatalf("allow: %s", page)
 	}
-	if poll := pollStatus(t, b.srv.URL, token); poll != 200 {
+	if poll := pollStatus(t, b.srv.URL, loginToken); poll != 404 {
+		t.Fatalf("poll with browser login token succeeded: %d", poll)
+	}
+	if poll := pollStatus(t, b.srv.URL, pollToken); poll != 200 {
 		t.Fatalf("poll after allow: %d", poll)
 	}
 
@@ -146,14 +153,15 @@ func TestLoginFlowNeedsConsent(t *testing.T) {
 	resp, _ = http.Post(b.srv.URL+"/index.php/login/v2", "", nil)
 	body, _ = io.ReadAll(resp.Body)
 	resp.Body.Close()
-	token = regexp.MustCompile(`"token": "([0-9a-f]+)"`).FindStringSubmatch(string(body))[1]
+	pollToken = regexp.MustCompile(`"token": "([0-9a-f]+)"`).FindStringSubmatch(string(body))[1]
+	loginToken = regexp.MustCompile(`login\?token=([0-9a-f]+)`).FindStringSubmatch(string(body))[1]
 	b.get("/")
 	b.post("/logout", url.Values{})
-	b.get("/login?token=" + token)
-	if _, page := b.post("/login", url.Values{"login": {"alice"}, "password": {"longenough"}, "token": {token}}); !strings.Contains(page, "Allow") {
+	b.get("/login?token=" + loginToken)
+	if _, page := b.post("/login", url.Values{"login": {"alice"}, "password": {"longenough"}, "token": {loginToken}}); !strings.Contains(page, "Allow") {
 		t.Fatalf("no consent after password login: %s", page)
 	}
-	if poll := pollStatus(t, b.srv.URL, token); poll != 404 {
+	if poll := pollStatus(t, b.srv.URL, pollToken); poll != 404 {
 		t.Fatalf("logged out flow completed without consent: %d", poll)
 	}
 }

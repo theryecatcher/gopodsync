@@ -228,7 +228,7 @@ func TestOIDCLoginFlowAndLinking(t *testing.T) {
 	resp, _ := http.Post(newBrowser(t, s).srv.URL+"/index.php/login/v2", "", nil)
 	body, _ := io.ReadAll(resp.Body)
 	resp.Body.Close()
-	token := regexp.MustCompile(`"token": "([0-9a-f]+)"`).FindStringSubmatch(string(body))[1]
+	token := regexp.MustCompile(`login\?token=([0-9a-f]+)`).FindStringSubmatch(string(body))[1]
 	app := newBrowser(t, s)
 	if _, page := app.callback(idp.authorize(app.start("/oidc/login?token="+token), "s2", "carol")); !strings.Contains(page, "Allow") {
 		t.Fatalf("login flow lost after provider sign in: %s", page)

@@ -71,6 +71,11 @@ func hashID(id string) string {
 	return hex.EncodeToString(h[:])
 }
 
+// HashID returns the stored database key for a raw session id.
+func HashID(id string) string {
+	return hashID(id)
+}
+
 // Create starts a session with a random id.
 func (s *Sessions) Create(ctx context.Context, kind string, userID int64, data map[string]string) (*Session, error) {
 	return s.CreateWithID(ctx, RandomHex(32), kind, userID, data)
@@ -156,6 +161,29 @@ func (s *Sessions) Save(ctx context.Context, sess *Session) error {
 	_, err = s.db.W.ExecContext(ctx, "UPDATE sessions SET user = ?, data = ? WHERE id = ?",
 		nullID(sess.UserID), string(raw), hashID(sess.ID))
 	return err
+}
+
+// SaveByHash updates an active session identified by its hashed id.
+// It returns ErrNoSession if the row is missing or expired.
+func (s *Sessions) SaveByHash(ctx context.Context, hashedID, kind string, userID int64, data map[string]string) error {
+	raw, err := json.Marshal(data)
+	if err != nil {
+		return err
+	}
+	res, err := s.db.W.ExecContext(ctx,
+		"UPDATE sessions SET user = ?, data = ? WHERE id = ? AND kind = ? AND expires > ?",
+		nullID(userID), string(raw), hashedID, kind, s.now().Unix())
+	if err != nil {
+		return err
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return ErrNoSession
+	}
+	return nil
 }
 
 // Take removes a live session and returns it, so only one caller can claim it.

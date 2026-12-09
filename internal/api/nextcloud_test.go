@@ -26,31 +26,41 @@ func TestNextcloudLoginFlow(t *testing.T) {
 		} `json:"poll"`
 		Login string `json:"login"`
 	}](t, e.do(req{method: "POST", path: "index.php/login/v2"}))
-	token := start.Poll.Token
-	if len(token) != 40 || start.Login != "http://example.com/login?token="+token || start.Poll.Endpoint != "http://example.com/index.php/login/v2/poll" {
+	pollToken := start.Poll.Token
+	loginToken, ok := strings.CutPrefix(start.Login, "http://example.com/login?token=")
+	if !ok || len(pollToken) != 40 || len(loginToken) != 40 || pollToken == loginToken || start.Poll.Endpoint != "http://example.com/index.php/login/v2/poll" {
 		t.Fatalf("start %+v", start)
 	}
 
-	if w := e.poll(token); w.Code != 404 {
+	if w := e.poll(pollToken); w.Code != 404 {
 		t.Fatalf("poll before login: %d", w.Code)
+	}
+	if w := e.poll(loginToken); w.Code != 404 {
+		t.Fatalf("poll with login token before login: %d", w.Code)
 	}
 	if w := e.poll("../etc"); w.Code != 400 {
 		t.Fatalf("bad token: %d", w.Code)
 	}
+	if err := e.api.CompleteLoginFlow(context.Background(), pollToken, e.user); err != ErrNoLoginFlow {
+		t.Fatalf("complete with poll token: got %v, want ErrNoLoginFlow", err)
+	}
 	for range 2 {
 		// A reloaded login page must not mint a second app password.
-		if err := e.api.CompleteLoginFlow(context.Background(), token, e.user); err != nil {
+		if err := e.api.CompleteLoginFlow(context.Background(), loginToken, e.user); err != nil {
 			t.Fatal(err)
 		}
 	}
 	if list, _ := e.auth.AppPasswords.List(context.Background(), e.user.ID); len(list) != 1 {
 		t.Fatalf("app passwords %d", len(list))
 	}
-	creds := decode[map[string]string](t, e.poll(token))
+	if w := e.poll(loginToken); w.Code != 404 {
+		t.Fatalf("poll with browser login token succeeded: %d", w.Code)
+	}
+	creds := decode[map[string]string](t, e.poll(pollToken))
 	if creds["loginName"] != "alice" || creds["server"] != "http://example.com/" || len(creds["appPassword"]) != 52 {
 		t.Fatalf("poll %v", creds)
 	}
-	if w := e.poll(token); w.Code != 404 {
+	if w := e.poll(pollToken); w.Code != 404 {
 		t.Fatalf("flow reusable: %d", w.Code)
 	}
 

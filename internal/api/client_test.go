@@ -143,8 +143,9 @@ func TestNextcloudMode(t *testing.T) {
 		Login string `json:"login"`
 	}
 	decodeInto(t, ap.do("POST", "index.php/login/v2", "", 200), &start)
-	if !strings.HasPrefix(start.Login, srv.URL+"/login?token=") {
-		t.Fatalf("login URL %q", start.Login)
+	loginToken, ok := strings.CutPrefix(start.Login, srv.URL+"/login?token=")
+	if !ok || loginToken == "" || loginToken == start.Poll.Token {
+		t.Fatalf("login URL %q (poll %q)", start.Login, start.Poll.Token)
 	}
 
 	poll := func(want int) []byte {
@@ -161,7 +162,7 @@ func TestNextcloudMode(t *testing.T) {
 	}
 	poll(404)
 	u, _ := ws.Users().ByName(context.Background(), "alice")
-	if err := ws.API().CompleteLoginFlow(context.Background(), start.Poll.Token, u); err != nil {
+	if err := ws.API().CompleteLoginFlow(context.Background(), loginToken, u); err != nil {
 		t.Fatal(err)
 	}
 	var creds map[string]string

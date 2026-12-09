@@ -58,14 +58,25 @@ func (a *API) loginFlowStart(w http.ResponseWriter, r *http.Request) error {
 		}
 		lim.Fail(ip)
 	}
-	token := auth.RandomHex(20)
-	if _, err := a.auth.Sessions.CreateWithID(r.Context(), token, auth.KindLoginFlow, 0, nil); err != nil {
+	loginToken := auth.RandomHex(20)
+	pollToken := auth.RandomHex(20)
+	ctx := r.Context()
+	if _, err := a.auth.Sessions.CreateWithID(ctx, pollToken, auth.KindLoginFlow, 0, map[string]string{
+		"role": "poll",
+	}); err != nil {
+		return err
+	}
+	if _, err := a.auth.Sessions.CreateWithID(ctx, loginToken, auth.KindLoginFlow, 0, map[string]string{
+		"role":    "login",
+		"poll_id": auth.HashID(pollToken),
+	}); err != nil {
+		_ = a.auth.Sessions.Destroy(ctx, pollToken)
 		return err
 	}
 	base := a.cfg.ResolveBaseURL(r)
 	WriteJSON(w, http.StatusOK, map[string]any{
-		"poll":  map[string]string{"token": token, "endpoint": base + "index.php/login/v2/poll"},
-		"login": base + "login?token=" + token,
+		"poll":  map[string]string{"token": pollToken, "endpoint": base + "index.php/login/v2/poll"},
+		"login": base + "login?token=" + loginToken,
 	})
 	return nil
 }
@@ -108,7 +119,7 @@ func (a *API) loginFlowPoll(w http.ResponseWriter, r *http.Request) error {
 	ctx := r.Context()
 	notYet := Errorf(http.StatusNotFound, "Not logged in yet")
 	sess, err := a.auth.Sessions.Get(ctx, token)
-	if errors.Is(err, auth.ErrNoSession) || (err == nil && (sess.Kind != auth.KindLoginFlow || sess.Data["app_password"] == "")) {
+	if errors.Is(err, auth.ErrNoSession) || (err == nil && (sess.Kind != auth.KindLoginFlow || sess.Data["role"] != "poll" || sess.Data["app_password"] == "")) {
 		return notYet
 	}
 	if err != nil {
@@ -139,21 +150,33 @@ var ErrNoLoginFlow = errors.New("login flow not found")
 // The web login page calls it after the user signed in.
 func (a *API) CompleteLoginFlow(ctx context.Context, token string, u *auth.User) error {
 	sess, err := a.auth.Sessions.Get(ctx, token)
-	if errors.Is(err, auth.ErrNoSession) || (err == nil && sess.Kind != auth.KindLoginFlow) {
+	if errors.Is(err, auth.ErrNoSession) || (err == nil && (sess.Kind != auth.KindLoginFlow || sess.Data["role"] != "login")) {
 		return ErrNoLoginFlow
 	}
 	if err != nil {
 		return err
 	}
-	if sess.Data["app_password"] != "" {
+	if sess.Data["done"] == "1" {
 		return nil
+	}
+	pollID := sess.Data["poll_id"]
+	if pollID == "" {
+		return ErrNoLoginFlow
 	}
 	pw, err := a.auth.AppPasswords.Generate(ctx, u.ID, "NextCloud "+time.Now().Format("2006-01-02"))
 	if err != nil {
 		return err
 	}
+	if err := a.auth.Sessions.SaveByHash(ctx, pollID, auth.KindLoginFlow, u.ID, map[string]string{
+		"role":         "poll",
+		"app_password": pw,
+	}); errors.Is(err, auth.ErrNoSession) {
+		return ErrNoLoginFlow
+	} else if err != nil {
+		return err
+	}
 	sess.UserID = u.ID
-	sess.Data["app_password"] = pw
+	sess.Data["done"] = "1"
 	return a.auth.Sessions.Save(ctx, sess)
 }
 
