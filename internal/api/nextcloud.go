@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"errors"
+	"mime"
 	"net"
 	"net/http"
 	"strings"
@@ -11,6 +12,8 @@ import (
 	"github.com/theryecatcher/gopodsync/internal/auth"
 	"github.com/theryecatcher/gopodsync/internal/reqinfo"
 )
+
+const maxPollBody = 4 << 10
 
 // nextcloud implements the NextCloud login flow v2 and the gPodder Sync app
 // endpoints on top of the gpodder handlers.
@@ -71,9 +74,36 @@ func (a *API) loginFlowPoll(w http.ResponseWriter, r *http.Request) error {
 	if r.Method != http.MethodPost {
 		return Errorf(http.StatusMethodNotAllowed, "Invalid HTTP method: %s", r.Method)
 	}
-	token := r.PostFormValue("token")
+	lim := a.auth.IPLimiter
+	ip := clientIP(r)
+	if lim != nil && !lim.Allow(ip) {
+		return Errorf(http.StatusTooManyRequests, "Too many login requests, try again later")
+	}
+	fail := func(err error) error {
+		if lim != nil {
+			lim.Fail(ip)
+		}
+		return err
+	}
+	if ct := r.Header.Get("Content-Type"); ct != "" {
+		mt, _, err := mime.ParseMediaType(ct)
+		if err != nil || mt != "application/x-www-form-urlencoded" {
+			return fail(Errorf(http.StatusUnsupportedMediaType, "Unsupported Content-Type"))
+		}
+	}
+	// Cap body size and parse only URL-encoded form data so multipart uploads
+	// can never spill temp files to disk on a cloned request.
+	r.Body = http.MaxBytesReader(w, r.Body, maxPollBody)
+	if err := r.ParseForm(); err != nil {
+		var mbe *http.MaxBytesError
+		if errors.As(err, &mbe) {
+			return fail(Errorf(http.StatusRequestEntityTooLarge, "Request body too large"))
+		}
+		return fail(Errorf(http.StatusBadRequest, "Invalid request body"))
+	}
+	token := r.PostForm.Get("token")
 	if token == "" || !isAlnum(token) {
-		return Errorf(http.StatusBadRequest, "Invalid token")
+		return fail(Errorf(http.StatusBadRequest, "Invalid token"))
 	}
 	ctx := r.Context()
 	notYet := Errorf(http.StatusNotFound, "Not logged in yet")

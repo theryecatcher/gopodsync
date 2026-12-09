@@ -73,3 +73,28 @@ func TestNextcloudLoginFlow(t *testing.T) {
 		t.Errorf("no credentials: %d", w.Code)
 	}
 }
+
+func TestNextcloudPollRejectsMultipartAndOversize(t *testing.T) {
+	e := newEnv(t)
+
+	mp := httptest.NewRequest("POST", "/index.php/login/v2/poll", strings.NewReader("--b\r\nContent-Disposition: form-data; name=\"token\"\r\n\r\nabc\r\n--b--\r\n"))
+	mp.URL.Path = "index.php/login/v2/poll"
+	mp.Header.Set("Content-Type", "multipart/form-data; boundary=b")
+	w := httptest.NewRecorder()
+	e.api.ServeHTTP(w, mp)
+	if w.Code != 415 {
+		t.Fatalf("multipart poll: got %d, want 415 (%s)", w.Code, w.Body)
+	}
+	if mp.MultipartForm != nil {
+		t.Fatalf("multipart form should not be parsed")
+	}
+
+	big := httptest.NewRequest("POST", "/index.php/login/v2/poll", strings.NewReader("token="+strings.Repeat("a", maxPollBody+64)))
+	big.URL.Path = "index.php/login/v2/poll"
+	big.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	w = httptest.NewRecorder()
+	e.api.ServeHTTP(w, big)
+	if w.Code != 413 {
+		t.Fatalf("oversize poll: got %d, want 413 (%s)", w.Code, w.Body)
+	}
+}
