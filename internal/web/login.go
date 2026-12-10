@@ -14,15 +14,17 @@ type loginData struct {
 	Token string
 	Login string
 	// OIDC is the provider name for the sign in button, empty when unset.
-	OIDC     string
-	Password bool
+	OIDC        string
+	Password    bool
+	CanRegister bool
 }
 
-func (s *Server) loginData(d loginData) loginData {
+func (s *Server) loginData(r *http.Request, d loginData) loginData {
 	if s.oidc != nil {
 		d.OIDC = s.cfg.OIDCName
 	}
 	d.Password = !s.cfg.DisablePasswordLogin
+	d.CanRegister = s.canRegister(r)
 	return d
 }
 
@@ -32,7 +34,7 @@ func (s *Server) loginPage(w http.ResponseWriter, r *http.Request) {
 		s.redirect(w, r, "")
 		return
 	}
-	s.render(w, r, http.StatusOK, "login", s.loginData(loginData{Token: token}))
+	s.render(w, r, http.StatusOK, "login", s.loginData(r, loginData{Token: token}))
 }
 
 func (s *Server) login(w http.ResponseWriter, r *http.Request) {
@@ -49,7 +51,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		u, err = s.auth.Password(r, name, r.PostFormValue("password"))
 		var ae *auth.Error
 		if errors.As(err, &ae) {
-			s.render(w, r, ae.Code, "login", s.loginData(loginData{Error: ae.Message, Token: token, Login: name}))
+			s.render(w, r, ae.Code, "login", s.loginData(r, loginData{Error: ae.Message, Token: token, Login: name}))
 			return
 		}
 		if err != nil {

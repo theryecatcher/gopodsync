@@ -36,6 +36,9 @@
 		{{if .Data.Password}}<div class="divider">or</div>{{end}}
 		<a href="{{.Base}}oidc/login{{with .Data.Token}}?token={{.}}{{end}}" class="btn {{if .Data.Password}}btn-secondary {{end}}btn-block">Sign in with {{.Data.OIDC}}</a>
 		{{end}}
+		{{if and .Data.CanRegister (not .User) (not .Data.Token)}}
+		<p class="auth-foot"><a href="{{.Base}}register">Create account</a></p>
+		{{end}}
 	</div>
 </div>
 {{end}}

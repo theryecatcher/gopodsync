@@ -20,7 +20,7 @@ func (s *Server) canRegister(r *http.Request) bool {
 func (s *Server) index(w http.ResponseWriter, r *http.Request) {
 	u := currentUser(r)
 	if u == nil {
-		s.render(w, r, http.StatusOK, "index", struct{ CanRegister bool }{s.canRegister(r)})
+		s.render(w, r, http.StatusOK, "login", s.loginData(r, loginData{}))
 		return
 	}
 	list, err := s.subs.ListForUser(r.Context(), u.ID)
