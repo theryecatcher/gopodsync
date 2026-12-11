@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"net/http/httptest"
 	"net/url"
 	"strings"
@@ -41,7 +42,7 @@ func TestNextcloudLoginFlow(t *testing.T) {
 	if w := e.poll("../etc"); w.Code != 400 {
 		t.Fatalf("bad token: %d", w.Code)
 	}
-	if err := e.api.CompleteLoginFlow(context.Background(), pollToken, e.user); err != ErrNoLoginFlow {
+	if err := e.api.CompleteLoginFlow(context.Background(), pollToken, e.user); !errors.Is(err, ErrNoLoginFlow) {
 		t.Fatalf("complete with poll token: got %v, want ErrNoLoginFlow", err)
 	}
 	for range 2 {
