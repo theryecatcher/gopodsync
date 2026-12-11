@@ -2,7 +2,7 @@
 
 gopodsync implements the [gpodder.net API](https://gpoddernet.readthedocs.io/en/latest/api/)
 and the [NextCloud gPodder Sync](https://github.com/thrillfall/nextcloud-gpodder)
-endpoints. This page lists how it behaves where the references leave room, and
+endpoints. This page lists how it behaves where the references are modified, and
 where it deliberately differs.
 
 ## Conventions

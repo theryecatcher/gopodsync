@@ -15,17 +15,16 @@ backed by a single SQLite database with no external services to maintain.
 
 * gpodder.net API: devices, subscriptions (simple and advanced), episode actions,
   updates and device synchronization
-* NextCloud gPodder Sync API with the login flow v2 and real, revocable app
+* NextCloud gPodder Sync API with the login flow v2 and revocable app
   passwords
-* OpenID Connect sign-in, optionally without password login in the web UI
-* Per-device subscriptions with sync groups; new devices join the user's group by
+* OpenID Connect sign in, optionally without password login in the web UI
+* Per device subscriptions with sync groups and new devices join the user's group by
   default
-* Feed URL normalization with `update_urls`, while each device keeps getting back
-  the spelling it sent
-* Background feed fetching with conditional GET, per-domain politeness, SSRF
-  protection and retries after failures
-* Web UI to manage subscriptions (with failed feeds surfaced at the top), devices
-  and app passwords, play episodes in the browser and see listening statistics
+* Feed URL normalization with `update_urls`
+* Background feed fetching with conditional GET, per domain triaging, SSRF
+  protection and bounded retries after failures
+* Web UI to manage subscriptions, devices
+  and app passwords, you can also play episodes in the browser and see listening statistics
 * OPML and JSON import and export
 * Prometheus metrics on a separate listener
 * Compaction of old play actions
@@ -44,7 +43,7 @@ shown on the home page. With rootless podman, use
 
 * [Installation](docs/install.md) covers Docker and podman, reverse proxies,
   upgrades and backups.
-* [Configuration](docs/configuration.md) lists every environment variable,
+* [Configuration](docs/configuration.md) lists all environment variables,
   including sign in with an OpenID Connect provider.
 * [Using gopodsync](docs/usage.md) covers accounts, adding podcasts and
   connecting several apps.
@@ -105,7 +104,7 @@ for behaviour and the few deviations.
 
 ## Documentation
 
-Start at the [documentation index](docs/index.md), or jump straight to a guide:
+Start at the [documentation index](docs/index.md):
 
 * [Installation](docs/install.md), [Configuration](docs/configuration.md) and
   [Using gopodsync](docs/usage.md) cover running and using the server
